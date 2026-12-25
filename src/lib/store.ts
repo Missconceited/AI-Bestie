@@ -1,15 +1,17 @@
 import { sql } from "./db";
 import { clip, clipMultiline, nid } from "./ids";
 import { pickPlan } from "./plans";
-import { defaultNote, defaultSchedule, seedState } from "./seed";
+import { defaultNote, defaultSchedule, seedState, withSeedLists } from "./seed";
 import { atlantaDateKey } from "./time";
 import {
   ASSIGNEES,
   DELEGATION_STATUSES,
+  TASK_PRIORITIES,
   type BestieState,
   type DelegationStatus,
   type ReelStatus,
   type ScheduleItem,
+  type TaskPriority,
 } from "./types";
 
 type Row = { state: BestieState; updated_at: string | Date };
@@ -17,6 +19,10 @@ type Row = { state: BestieState; updated_at: string | Date };
 function asState(value: unknown): BestieState {
   if (typeof value === "string") return JSON.parse(value) as BestieState;
   return value as BestieState;
+}
+
+function asPriority(value: unknown): TaskPriority {
+  return TASK_PRIORITIES.includes(value as TaskPriority) ? (value as TaskPriority) : "normal";
 }
 
 function stamp(state: BestieState): BestieState {
@@ -56,11 +62,17 @@ export async function getState(): Promise<BestieState> {
   if (!existing) {
     return writeRow(seedState());
   }
-  const refreshed = refreshDay(existing);
-  if (refreshed.scheduleDate !== existing.scheduleDate || refreshed.note !== existing.note) {
+  const hydrated = withSeedLists(existing);
+  const refreshed = refreshDay(hydrated);
+  const missingLists = !Array.isArray(existing.businessTasks) || !Array.isArray(existing.teamItems);
+  if (
+    missingLists ||
+    refreshed.scheduleDate !== existing.scheduleDate ||
+    refreshed.note !== existing.note
+  ) {
     return writeRow(refreshed);
   }
-  return existing;
+  return refreshed;
 }
 
 async function mutate(fn: (state: BestieState) => BestieState): Promise<BestieState> {
@@ -118,14 +130,54 @@ function timeToStart(time: string): string {
   return `${hour}:${minute}`;
 }
 
-export async function addPriority(title: string, detail = "", due = ""): Promise<BestieState> {
+export async function addScheduleItem(time: string, title: string, detail = ""): Promise<BestieState> {
+  const clean = clip(title, 120);
+  if (!clean) throw new Error("Schedule title is required");
+  const clock = clip(time, 24) || "9:00 AM";
+  return mutate((state) => ({
+    ...state,
+    schedule: [
+      ...state.schedule,
+      {
+        id: nid("sch"),
+        time: clock,
+        start: timeToStart(clock),
+        title: clean,
+        detail: clip(detail, 200),
+        tag: "HQ",
+      },
+    ].slice(-16),
+    scheduleDate: atlantaDateKey(),
+  }));
+}
+
+export async function deleteScheduleItem(id: string): Promise<BestieState> {
+  return mutate((state) => ({
+    ...state,
+    schedule: state.schedule.filter((item) => item.id !== id),
+  }));
+}
+
+export async function addPriority(
+  title: string,
+  detail = "",
+  due = "",
+  priority: unknown = "normal",
+): Promise<BestieState> {
   const clean = clip(title, 140);
   if (!clean) throw new Error("Priority title is required");
   return mutate((state) => ({
     ...state,
     priorities: [
       ...state.priorities,
-      { id: nid("pri"), title: clean, detail: clip(detail, 200), due: clip(due, 40), done: false },
+      {
+        id: nid("pri"),
+        title: clean,
+        detail: clip(detail, 200),
+        due: clip(due, 40),
+        done: false,
+        priority: asPriority(priority),
+      },
     ].slice(-30),
   }));
 }
@@ -134,6 +186,13 @@ export async function togglePriority(id: string): Promise<BestieState> {
   return mutate((state) => ({
     ...state,
     priorities: state.priorities.map((item) => (item.id === id ? { ...item, done: !item.done } : item)),
+  }));
+}
+
+export async function deletePriority(id: string): Promise<BestieState> {
+  return mutate((state) => ({
+    ...state,
+    priorities: state.priorities.filter((item) => item.id !== id),
   }));
 }
 
@@ -198,6 +257,24 @@ export async function addReel(title: string, hook: string, day: string): Promise
   }));
 }
 
+export async function updateReel(id: string, title: string, hook: string): Promise<BestieState> {
+  const clean = clip(title, 120);
+  if (!clean) throw new Error("Reel title is required");
+  return mutate((state) => ({
+    ...state,
+    reels: state.reels.map((item) =>
+      item.id === id ? { ...item, title: clean, hook: clip(hook, 180) } : item,
+    ),
+  }));
+}
+
+export async function deleteReel(id: string): Promise<BestieState> {
+  return mutate((state) => ({
+    ...state,
+    reels: state.reels.filter((item) => item.id !== id),
+  }));
+}
+
 export async function cycleReel(id: string): Promise<BestieState> {
   return mutate((state) => ({
     ...state,
@@ -223,6 +300,22 @@ export async function toggleFilm(id: string): Promise<BestieState> {
   }));
 }
 
+export async function addFilm(text: string): Promise<BestieState> {
+  const clean = clip(text, 180);
+  if (!clean) throw new Error("Checklist item is required");
+  return mutate((state) => ({
+    ...state,
+    film: [...state.film, { id: nid("film"), text: clean, done: false }].slice(-30),
+  }));
+}
+
+export async function deleteFilm(id: string): Promise<BestieState> {
+  return mutate((state) => ({
+    ...state,
+    film: state.film.filter((item) => item.id !== id),
+  }));
+}
+
 export async function updateBusinessNote(id: string, note: string): Promise<BestieState> {
   return mutate((state) => ({
     ...state,
@@ -234,5 +327,77 @@ export async function toggleTeam(id: string): Promise<BestieState> {
   return mutate((state) => ({
     ...state,
     team: state.team.map((item) => (item.id === id ? { ...item, active: !item.active } : item)),
+  }));
+}
+
+export async function addBusinessTask(
+  businessId: string,
+  title: string,
+  due = "",
+  priority: unknown = "normal",
+): Promise<BestieState> {
+  const clean = clip(title, 140);
+  if (!clean) throw new Error("Task title is required");
+  return mutate((state) => {
+    if (!state.businesses.some((item) => item.id === businessId)) {
+      throw new Error("Unknown business");
+    }
+    return {
+      ...state,
+      businessTasks: [
+        {
+          id: nid("btask"),
+          businessId,
+          title: clean,
+          due: clip(due, 40),
+          priority: asPriority(priority),
+          done: false,
+          createdAt: new Date().toISOString(),
+        },
+        ...state.businessTasks,
+      ].slice(0, 80),
+    };
+  });
+}
+
+export async function toggleBusinessTask(id: string): Promise<BestieState> {
+  return mutate((state) => ({
+    ...state,
+    businessTasks: state.businessTasks.map((item) => (item.id === id ? { ...item, done: !item.done } : item)),
+  }));
+}
+
+export async function deleteBusinessTask(id: string): Promise<BestieState> {
+  return mutate((state) => ({
+    ...state,
+    businessTasks: state.businessTasks.filter((item) => item.id !== id),
+  }));
+}
+
+export async function addTeamItem(memberId: string, text: string): Promise<BestieState> {
+  const clean = clip(text, 140);
+  if (!clean) throw new Error("Duty is required");
+  return mutate((state) => {
+    if (!state.team.some((item) => item.id === memberId)) {
+      throw new Error("Unknown Bestie");
+    }
+    return {
+      ...state,
+      teamItems: [...state.teamItems, { id: nid("titem"), memberId, text: clean, done: false }].slice(-80),
+    };
+  });
+}
+
+export async function toggleTeamItem(id: string): Promise<BestieState> {
+  return mutate((state) => ({
+    ...state,
+    teamItems: state.teamItems.map((item) => (item.id === id ? { ...item, done: !item.done } : item)),
+  }));
+}
+
+export async function deleteTeamItem(id: string): Promise<BestieState> {
+  return mutate((state) => ({
+    ...state,
+    teamItems: state.teamItems.filter((item) => item.id !== id),
   }));
 }

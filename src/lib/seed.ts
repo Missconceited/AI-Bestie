@@ -1,6 +1,6 @@
 import { nid } from "./ids";
 import { atlantaDateKey, atlantaWeekday } from "./time";
-import type { BestieState, ScheduleItem } from "./types";
+import type { BestieState, BusinessTask, ScheduleItem, TaskPriority, TeamItem, TeamMember } from "./types";
 
 function item(time: string, start: string, title: string, detail: string, tag: string): ScheduleItem {
   return { id: nid("sch"), time, start, title, detail, tag };
@@ -81,8 +81,54 @@ export function defaultNote(date = new Date()): string {
   return "Morning, Dr. Shaunell. While you were in prayer, your Besties got to work. After Yes, Elevate Her, Koil, Zenvori, The S. Robinson Group, and Build Your Bestie are covered. Only a few things are waiting on you. Everything else is handled. Go lead.";
 }
 
-export function seedState(date = new Date()): BestieState {
+function bizTask(
+  businessId: string,
+  title: string,
+  due: string,
+  priority: TaskPriority,
+  done = false,
+): BusinessTask {
   return {
+    id: nid("btask"),
+    businessId,
+    title,
+    due,
+    priority,
+    done,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export function defaultBusinessTasks(): BusinessTask[] {
+  return [
+    bizTask("after-yes", "Approve Monday prayer notes", "Before Monday", "high"),
+    bizTask("after-yes", "Confirm Tuesday Bible study outline", "Tuesday", "normal"),
+    bizTask("elevate-her", "Review Wednesday talking points", "Wednesday", "high"),
+    bizTask("elevate-her", "Send session reminder to the community", "Wednesday", "normal"),
+    bizTask("koil", "Review enrollment snapshot", "This week", "high"),
+    bizTask("koil", "Approve Monday class notes", "Monday", "normal"),
+    bizTask("zenvori", "Pick the product reel hook", "This week", "normal"),
+    bizTask("zenvori", "Follow up on collab conversations", "This week", "low"),
+    bizTask("robinson", "Review the open proposals", "This week", "high"),
+    bizTask("robinson", "Hold sponsor follow-ups for your yes", "This week", "normal"),
+    bizTask("bestie", "Outline the next program module", "This month", "normal"),
+    bizTask("bestie", "Review module 2 draft", "This month", "low"),
+  ];
+}
+
+export function defaultTeamItems(team: TeamMember[]): TeamItem[] {
+  return team.flatMap((member) =>
+    member.owns.map((text) => ({
+      id: nid("titem"),
+      memberId: member.id,
+      text,
+      done: false,
+    })),
+  );
+}
+
+export function seedState(date = new Date()): BestieState {
+  const draft: BestieState = {
     note: defaultNote(date),
     noteStats: { handled: "47", givenBack: "3.5h" },
     scheduleDate: atlantaDateKey(date),
@@ -364,6 +410,20 @@ export function seedState(date = new Date()): BestieState {
         active: true,
       },
     ],
+    businessTasks: defaultBusinessTasks(),
+    teamItems: [],
     updatedAt: new Date().toISOString(),
+  };
+  return withSeedLists({
+    ...draft,
+    teamItems: defaultTeamItems(draft.team),
+  });
+}
+
+export function withSeedLists(state: BestieState): BestieState {
+  return {
+    ...state,
+    businessTasks: Array.isArray(state.businessTasks) ? state.businessTasks : defaultBusinessTasks(),
+    teamItems: Array.isArray(state.teamItems) ? state.teamItems : defaultTeamItems(state.team),
   };
 }

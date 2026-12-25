@@ -1,10 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ASSIGNEES,
   REEL_STATUSES,
+  TASK_PRIORITIES,
   type BestieState,
+  type Business,
+  type Reel,
+  type ScheduleItem,
+  type TaskPriority,
+  type TeamMember,
   type ViewId,
 } from "@/lib/types";
 import {
@@ -13,6 +19,14 @@ import {
   formatAtlantaDate,
   greetingWord,
 } from "@/lib/time";
+import { copyText } from "@/lib/clipboard";
+import {
+  allOpenLiorPrompt,
+  businessTaskPrompt,
+  delegationPrompt,
+  priorityPrompt,
+  schedulePrompt,
+} from "@/lib/liorPrompt";
 
 const VIEWS: { id: ViewId; label: string; short: string }[] = [
   { id: "today", label: "Today", short: "Today" },
@@ -30,10 +44,63 @@ const QUICK = [
   "Plan next week's reels",
 ];
 
+const PRIORITY_LABEL: Record<TaskPriority, string> = {
+  high: "High",
+  normal: "Normal",
+  low: "Low",
+};
+
 function CheckIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
       <path d="M5 12l5 5L19 7" />
+    </svg>
+  );
+}
+
+function CopyForLiorButton({
+  id,
+  text,
+  copiedId,
+  onCopied,
+  wide = false,
+  label = "Copy for Lior",
+}: {
+  id: string;
+  text: string;
+  copiedId: string;
+  onCopied: (id: string, ok: boolean) => void;
+  wide?: boolean;
+  label?: string;
+}) {
+  const copied = copiedId === id;
+  return (
+    <button
+      type="button"
+      className={`copy-lior${copied ? " copied" : ""}${wide ? " wide" : ""}`}
+      onClick={async (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const ok = await copyText(text);
+        onCopied(id, ok);
+      }}
+    >
+      {copied ? (
+        <>
+          <CheckIcon />
+          Copied!
+        </>
+      ) : (
+        label
+      )}
+    </button>
+  );
+}
+
+function ChevronIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 6l6 6-6 6" />
     </svg>
   );
 }
@@ -90,16 +157,71 @@ function RoomIcon({ id }: { id: ViewId }) {
 }
 
 async function api(path: string, init?: RequestInit) {
-  const res = await fetch(path, {
-    ...init,
-    headers: { "content-type": "application/json", ...(init?.headers || {}) },
-    cache: "no-store",
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error || "Request failed");
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 12000);
+  try {
+    const res = await fetch(path, {
+      ...init,
+      credentials: "same-origin",
+      headers: { "content-type": "application/json", ...(init?.headers || {}) },
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    const text = await res.text();
+    let body: { error?: string } = {};
+    try {
+      body = text ? (JSON.parse(text) as { error?: string }) : {};
+    } catch {
+      throw new Error(res.status === 401 || text.includes("sign-in") ? "Please sign in again to save changes." : "Bestie HQ got an unexpected response. Refresh and try again.");
+    }
+    if (!res.ok) {
+      throw new Error(body.error === "unauthorized" ? "Please sign in again to save changes." : body.error || "Request failed");
+    }
+    return body;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new Error("Save timed out. Check your connection and try again.");
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timer);
   }
-  return res.json();
+}
+
+function Sheet({
+  title,
+  eyebrow,
+  onClose,
+  children,
+}: {
+  title: string;
+  eyebrow: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="sheet-backdrop" onClick={onClose} role="presentation">
+      <div
+        className="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sheet-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="sheet-handle" />
+        <div className="sheet-head">
+          <div>
+            <div className="eyebrow">{eyebrow}</div>
+            <h2 id="sheet-title">{title}</h2>
+          </div>
+          <button type="button" className="sheet-close" onClick={onClose} aria-label="Close">
+            ×
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
 }
 
 export default function BestieApp() {
@@ -109,27 +231,69 @@ export default function BestieApp() {
   const [toast, setToast] = useState("");
   const [clock, setClock] = useState("");
   const [priorityDraft, setPriorityDraft] = useState("");
+  const [priorityDue, setPriorityDue] = useState("");
+  const [priorityLevel, setPriorityLevel] = useState<TaskPriority>("normal");
   const [taskDraft, setTaskDraft] = useState("");
   const [assignee, setAssignee] = useState("Lior");
   const [reelTitle, setReelTitle] = useState("");
   const [reelHook, setReelHook] = useState("");
   const [hookDraft, setHookDraft] = useState("");
+  const [filmDraft, setFilmDraft] = useState("");
   const [showInstall, setShowInstall] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [openBizId, setOpenBizId] = useState<string | null>(null);
+  const [openMemberId, setOpenMemberId] = useState<string | null>(null);
+  const [openEvent, setOpenEvent] = useState<ScheduleItem | null>(null);
+  const [openReel, setOpenReel] = useState<Reel | null>(null);
+  const [scheduleTime, setScheduleTime] = useState("");
+  const [scheduleTitle, setScheduleTitle] = useState("");
+  const [reelEditTitle, setReelEditTitle] = useState("");
+  const [reelEditHook, setReelEditHook] = useState("");
+  const [copiedId, setCopiedId] = useState("");
+  const copyTimer = useRef<number | null>(null);
+  const [bizTaskTitle, setBizTaskTitle] = useState("");
+  const [bizTaskDue, setBizTaskDue] = useState("");
+  const [bizTaskPriority, setBizTaskPriority] = useState<TaskPriority>("normal");
+  const [bizNote, setBizNote] = useState("");
+  const [teamDraft, setTeamDraft] = useState("");
+
+  const sheetOpen = Boolean(openBizId || openMemberId || openEvent || openReel);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [view]);
 
+  useEffect(() => {
+    if (!sheetOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpenBizId(null);
+        setOpenMemberId(null);
+        setOpenEvent(null);
+        setOpenReel(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [sheetOpen]);
+
+  const toastTimer = useRef<number | null>(null);
   const showToast = useCallback((message: string) => {
     setToast(message);
-    window.setTimeout(() => setToast(""), 2400);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(""), 2400);
   }, []);
 
   const load = useCallback(async () => {
     const next = (await api("/api/state")) as BestieState;
     setState(next);
     setError("");
+    setSaveError("");
   }, []);
 
   useEffect(() => {
@@ -145,7 +309,9 @@ export default function BestieApp() {
     const dismissed = window.localStorage.getItem("bhq-install-dismissed") === "1";
     setShowInstall(Boolean(ios && !standalone && !dismissed));
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+      navigator.serviceWorker.register("/sw.js").then((registration) => {
+        registration.update().catch(() => undefined);
+      }).catch(() => undefined);
     }
     return () => {
       window.clearInterval(poll);
@@ -166,18 +332,59 @@ export default function BestieApp() {
     return found === -1 ? 0 : found;
   }, [state, clock]);
 
+  const openBiz = state?.businesses.find((item) => item.id === openBizId) ?? null;
+  const openMember = state?.team.find((item) => item.id === openMemberId) ?? null;
+  const bizTasks = (state?.businessTasks ?? []).filter((item) => item.businessId === openBizId);
+  const memberItems = (state?.teamItems ?? []).filter((item) => item.memberId === openMemberId);
+
+  useEffect(() => {
+    if (openBiz) setBizNote(openBiz.note);
+  }, [openBiz?.id, openBiz?.note]);
+
   async function mutate(path: string, body: unknown, ok?: string) {
-    if (busy) return;
-    setBusy(true);
     try {
       const next = (await api(path, { method: "POST", body: JSON.stringify(body) })) as BestieState;
       setState(next);
+      setSaveError("");
       if (ok) showToast(ok);
+      return true;
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Could not save");
-    } finally {
-      setBusy(false);
+      const message = err instanceof Error ? err.message : "Could not save";
+      setSaveError(message);
+      showToast(message);
+      return false;
     }
+  }
+
+  function markCopied(id: string, ok: boolean) {
+    if (!ok) {
+      showToast("Could not copy. Try again.");
+      return;
+    }
+    setCopiedId(id);
+    showToast("Copied for Lior");
+    if (copyTimer.current) window.clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => setCopiedId(""), 2000);
+  }
+
+  function closeSheets() {
+    setOpenBizId(null);
+    setOpenMemberId(null);
+    setOpenEvent(null);
+    setOpenReel(null);
+  }
+
+  function openBusiness(biz: Business) {
+    setOpenBizId(biz.id);
+    setBizTaskTitle("");
+    setBizTaskDue("");
+    setBizTaskPriority("normal");
+    setBizNote(biz.note);
+  }
+
+  function openTeamMember(member: TeamMember) {
+    setOpenMemberId(member.id);
+    setTeamDraft("");
   }
 
   if (error && !state) {
@@ -210,6 +417,7 @@ export default function BestieApp() {
     : 0;
   const filmDone = state.film.filter((item) => item.done).length;
   const approved = state.priorities.filter((item) => item.done).length;
+  const businessTasks = state.businessTasks ?? [];
 
   return (
     <div className="app">
@@ -271,6 +479,13 @@ export default function BestieApp() {
           </div>
         </div>
 
+        {saveError && (
+          <div className="save-error" role="alert">
+            <b>Could not save.</b> {saveError}
+            <button type="button" className="install-x" aria-label="Dismiss save error" onClick={() => setSaveError("")}>×</button>
+          </div>
+        )}
+
         {showInstall && (
           <div className="install">
             <div>
@@ -325,13 +540,44 @@ export default function BestieApp() {
                   <li key={item.id} className={index === nextIndex ? "next" : ""}>
                     <div className="time">{item.time}</div>
                     <div className="rail"><i /></div>
-                    <div className="event">
-                      <div><b>{item.title}</b><small>{item.detail}</small></div>
-                      <span className={`tag${index === nextIndex ? " dark" : ""}`}>{index === nextIndex ? "Next up" : item.tag}</span>
+                    <div className="event-stack">
+                      <button type="button" className="event event-btn" onClick={() => setOpenEvent(item)}>
+                        <div><b>{item.title}</b><small>{item.detail}</small></div>
+                        <span className={`tag${index === nextIndex ? " dark" : ""}`}>{index === nextIndex ? "Next up" : item.tag}</span>
+                      </button>
+                      <CopyForLiorButton
+                        id={`sch-row-${item.id}`}
+                        text={schedulePrompt(item)}
+                        copiedId={copiedId}
+                        onCopied={markCopied}
+                        wide
+                      />
                     </div>
                   </li>
                 ))}
               </ul>
+              <form
+                className="stack-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!scheduleTitle.trim()) return;
+                  mutate(
+                    "/api/briefing",
+                    { action: "add-schedule", time: scheduleTime || "9:00 AM", title: scheduleTitle, detail: "Added by you" },
+                    "Schedule item added",
+                  ).then((ok) => {
+                    if (!ok) return;
+                    setScheduleTime("");
+                    setScheduleTitle("");
+                  });
+                }}
+              >
+                <div className="form-row">
+                  <input value={scheduleTime} onChange={(event) => setScheduleTime(event.target.value)} placeholder="Time, like 3:00 PM" aria-label="Schedule time" />
+                  <input value={scheduleTitle} onChange={(event) => setScheduleTitle(event.target.value)} placeholder="Add a schedule item" aria-label="Add a schedule item" />
+                </div>
+                <button className="solid-btn" type="submit">Add to schedule</button>
+              </form>
             </div>
 
             <div className="stack">
@@ -339,37 +585,68 @@ export default function BestieApp() {
                 <div className="card-head"><h2>Top Priorities</h2><span className="meta">{approved} of {state.priorities.length} done</span></div>
                 <ul className="todo">
                   {state.priorities.map((item) => (
-                    <li
-                      key={item.id}
-                      className={item.done ? "done" : ""}
-                      role="checkbox"
-                      aria-checked={item.done}
-                      tabIndex={0}
-                      onClick={() => mutate("/api/priorities", { id: item.id })}
-                      onKeyDown={(event) => {
-                        if (event.key === " " || event.key === "Enter") {
-                          event.preventDefault();
-                          mutate("/api/priorities", { id: item.id });
-                        }
-                      }}
-                    >
-                      <span className="check"><CheckIcon /></span>
-                      <span className="txt"><b>{item.title}</b><small>{item.detail}{item.due ? <> · <span className="prio">{item.due}</span></> : null}</small></span>
+                    <li key={item.id} className={item.done ? "done" : ""}>
+                      <button
+                        type="button"
+                        className="todo-main"
+                        role="checkbox"
+                        aria-checked={item.done}
+                        onClick={() => mutate("/api/priorities", { id: item.id })}
+                      >
+                        <span className="check"><CheckIcon /></span>
+                        <span className="txt">
+                          <b>{item.title}</b>
+                          <small>
+                            {item.detail}
+                            {item.due ? <> · <span className="prio">{item.due}</span></> : null}
+                            {item.priority && item.priority !== "normal" ? <> · <span className={`prio ${item.priority}`}>{PRIORITY_LABEL[item.priority]}</span></> : null}
+                          </small>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={`Delete ${item.title}`}
+                        onClick={() => mutate("/api/priorities", { action: "delete", id: item.id }, "Priority removed")}
+                      >
+                        ×
+                      </button>
+                      <CopyForLiorButton
+                        id={`pri-${item.id}`}
+                        text={priorityPrompt(item)}
+                        copiedId={copiedId}
+                        onCopied={markCopied}
+                        wide
+                      />
                     </li>
                   ))}
                 </ul>
                 <div className="progress"><i style={{ width: `${state.priorities.length ? (approved / state.priorities.length) * 100 : 0}%` }} /></div>
                 <form
-                  className="quick-add"
+                  className="stack-form"
                   onSubmit={(event) => {
                     event.preventDefault();
                     if (!priorityDraft.trim()) return;
-                    mutate("/api/priorities", { title: priorityDraft, detail: "Added by you", due: "Today" }, "Priority added");
-                    setPriorityDraft("");
+                    mutate(
+                      "/api/priorities",
+                      { title: priorityDraft, detail: "Added by you", due: priorityDue || "Today", priority: priorityLevel },
+                      "Priority added",
+                    ).then((ok) => {
+                      if (!ok) return;
+                      setPriorityDraft("");
+                      setPriorityDue("");
+                      setPriorityLevel("normal");
+                    });
                   }}
                 >
                   <input value={priorityDraft} onChange={(event) => setPriorityDraft(event.target.value)} placeholder="Add a priority" aria-label="Add a priority" />
-                  <button type="submit">Add</button>
+                  <div className="form-row">
+                    <input value={priorityDue} onChange={(event) => setPriorityDue(event.target.value)} placeholder="Due date (optional)" aria-label="Priority due date" />
+                    <select className="field" value={priorityLevel} onChange={(event) => setPriorityLevel(event.target.value as TaskPriority)} aria-label="Priority level">
+                      {TASK_PRIORITIES.map((level) => <option key={level} value={level}>{PRIORITY_LABEL[level]}</option>)}
+                    </select>
+                  </div>
+                  <button className="solid-btn" type="submit">Add priority</button>
                 </form>
               </div>
 
@@ -396,6 +673,13 @@ export default function BestieApp() {
               <h1 className="page-title">Hand It To <em>Lior</em></h1>
               <p className="verse">Tell Lior what you need, pick the Bestie or business, and watch the live queue.</p>
             </div>
+            <CopyForLiorButton
+              id="copy-all-lior"
+              text={allOpenLiorPrompt(state.delegations) || "Hey Lior — there are no open tasks right now."}
+              copiedId={copiedId}
+              onCopied={markCopied}
+              label="Copy All for Lior"
+            />
           </div>
           <div className="grid-content">
             <div className="card composer-card">
@@ -410,8 +694,9 @@ export default function BestieApp() {
                 onSubmit={(event) => {
                   event.preventDefault();
                   if (!taskDraft.trim()) return;
-                  mutate("/api/delegations", { text: taskDraft, assignee }, "Handed to Lior");
-                  setTaskDraft("");
+                  mutate("/api/delegations", { text: taskDraft, assignee }, "Saved to Lior’s queue").then((ok) => {
+                    if (ok) setTaskDraft("");
+                  });
                 }}
               >
                 <textarea value={taskDraft} onChange={(event) => setTaskDraft(event.target.value)} placeholder="Write the task, like “Draft Monday’s prayer post”" aria-label="Task for Lior" />
@@ -444,6 +729,13 @@ export default function BestieApp() {
                           {item.status}
                         </button>
                       </div>
+                      <CopyForLiorButton
+                        id={`del-${item.id}`}
+                        text={delegationPrompt(item)}
+                        copiedId={copiedId}
+                        onCopied={markCopied}
+                        wide
+                      />
                       <p className="plan-foot">{item.planIntro}</p>
                       <ul className="plan">
                         {item.planSteps.map((step) => (
@@ -466,7 +758,7 @@ export default function BestieApp() {
             <div>
               <div className="eyebrow">This week on Instagram & TikTok</div>
               <h1 className="page-title">Content <em>& Reels</em></h1>
-              <p className="verse">Tap a status pill to move a reel from idea to posted.</p>
+              <p className="verse">Tap a status pill to move a reel forward. Tap the reel to edit or delete it.</p>
             </div>
           </div>
           <div className="grid-content">
@@ -481,16 +773,26 @@ export default function BestieApp() {
               </div>
               <ul className="reels">
                 {state.reels.map((reel, index) => (
-                  <li key={reel.id} className="reel">
-                    <div className="num">{index + 1}</div>
-                    <div>
-                      <b className="title">{reel.title}</b>
-                      <span className="hook">“{reel.hook}”</span>
-                      <span className="day">{reel.day}</span>
+                  <li key={reel.id}>
+                    <div className="reel">
+                      <div className="num">{index + 1}</div>
+                      <button
+                        type="button"
+                        className="reel-open"
+                        onClick={() => {
+                          setOpenReel(reel);
+                          setReelEditTitle(reel.title);
+                          setReelEditHook(reel.hook);
+                        }}
+                      >
+                        <b className="title">{reel.title}</b>
+                        <span className="hook">“{reel.hook}”</span>
+                        <span className="day">{reel.day}</span>
+                      </button>
+                      <button type="button" className="status" data-s={reel.status} onClick={() => mutate("/api/content", { id: reel.id }, `Moved to ${REEL_STATUSES[(reel.status + 1) % 4]}`)}>
+                        {REEL_STATUSES[reel.status]}
+                      </button>
                     </div>
-                    <button className="status" data-s={reel.status} onClick={() => mutate("/api/content", { id: reel.id })}>
-                      {REEL_STATUSES[reel.status]}
-                    </button>
                   </li>
                 ))}
               </ul>
@@ -502,9 +804,11 @@ export default function BestieApp() {
                 onSubmit={(event) => {
                   event.preventDefault();
                   if (!reelTitle.trim()) return;
-                  mutate("/api/content", { title: reelTitle, hook: reelHook, day: "This week" }, "Reel added");
-                  setReelTitle("");
-                  setReelHook("");
+                  mutate("/api/content", { title: reelTitle, hook: reelHook, day: "This week" }, "Reel added").then((ok) => {
+                    if (!ok) return;
+                    setReelTitle("");
+                    setReelHook("");
+                  });
                 }}
               >
                 <input className="field" value={reelTitle} onChange={(event) => setReelTitle(event.target.value)} placeholder="New reel title" aria-label="New reel title" />
@@ -535,19 +839,41 @@ export default function BestieApp() {
                 <div className="card-head"><h2>Filming Checklist</h2><span className="meta">{filmDone} of {state.film.length} done</span></div>
                 <ul className="film">
                   {state.film.map((item) => (
-                    <li
-                      key={item.id}
-                      className={item.done ? "done" : ""}
-                      role="checkbox"
-                      aria-checked={item.done}
-                      tabIndex={0}
-                      onClick={() => mutate("/api/film", { id: item.id })}
-                    >
-                      <span className="check"><CheckIcon /></span>
-                      <span className="t">{item.text}</span>
+                    <li key={item.id} className={item.done ? "done" : ""}>
+                      <button
+                        type="button"
+                        className="todo-main"
+                        role="checkbox"
+                        aria-checked={item.done}
+                        onClick={() => mutate("/api/film", { id: item.id })}
+                      >
+                        <span className="check"><CheckIcon /></span>
+                        <span className="t">{item.text}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={`Delete ${item.text}`}
+                        onClick={() => mutate("/api/film", { action: "delete", id: item.id }, "Checklist item removed")}
+                      >
+                        ×
+                      </button>
                     </li>
                   ))}
                 </ul>
+                <form
+                  className="quick-add"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (!filmDraft.trim()) return;
+                    mutate("/api/film", { action: "add", text: filmDraft }, "Checklist item added").then((ok) => {
+                      if (ok) setFilmDraft("");
+                    });
+                  }}
+                >
+                  <input value={filmDraft} onChange={(event) => setFilmDraft(event.target.value)} placeholder="Add a filming step" aria-label="Add a filming step" />
+                  <button type="submit">Add</button>
+                </form>
               </div>
             </div>
           </div>
@@ -558,7 +884,7 @@ export default function BestieApp() {
             <div>
               <div className="eyebrow">Every house, fully covered</div>
               <h1 className="page-title">My <em>Businesses</em></h1>
-              <p className="verse">After Yes, Elevate Her, Koil, Zenvori, The S. Robinson Group, and Build Your Bestie.</p>
+              <p className="verse">Tap a house to open its tasks, add work, and check things off.</p>
             </div>
           </div>
           <div className="summary">
@@ -568,36 +894,34 @@ export default function BestieApp() {
             <div className="stat"><div className="ico gold"><Svg><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4L12 3z" /></Svg></div><div><b>2</b><small>launches this quarter</small></div></div>
           </div>
           <div className="biz-grid">
-            {state.businesses.map((biz) => (
-              <article key={biz.id} className="card biz">
-                <div className="biz-top">
-                  <div className="biz-id">
-                    <div className="biz-logo">{biz.logo}</div>
-                    <div><h3>{biz.name}</h3><div className="kind">{biz.kind}</div></div>
+            {state.businesses.map((biz) => {
+              const tasks = businessTasks.filter((item) => item.businessId === biz.id);
+              const openCount = tasks.filter((item) => !item.done).length;
+              return (
+                <button key={biz.id} type="button" className="card biz biz-tap" onClick={() => openBusiness(biz)}>
+                  <div className="biz-top">
+                    <div className="biz-id">
+                      <div className="biz-logo">{biz.logo}</div>
+                      <div><h3>{biz.name}</h3><div className="kind">{biz.kind}</div></div>
+                    </div>
+                    <span className={`pill ${biz.pill}`}>{biz.pillLabel}</span>
                   </div>
-                  <span className={`pill ${biz.pill}`}>{biz.pillLabel}</span>
-                </div>
-                <div className="biz-metrics">
-                  <div><b>{biz.metricA}</b><small>{biz.metricALabel}</small></div>
-                  <div><b>{biz.metricB}</b><small>{biz.metricBLabel}</small></div>
-                </div>
-                <div>
-                  <div className="goal-row"><span>Quarterly goal</span><b>{biz.goal}%</b></div>
-                  <div className="progress"><i style={{ width: `${biz.goal}%` }} /></div>
-                </div>
-                <div className="biz-next"><b>Next</b>{biz.next}</div>
-                <textarea
-                  className="note-edit"
-                  defaultValue={biz.note}
-                  aria-label={`${biz.name} note`}
-                  onBlur={(event) => {
-                    if (event.target.value !== biz.note) {
-                      mutate("/api/businesses", { id: biz.id, note: event.target.value }, "Note saved");
-                    }
-                  }}
-                />
-              </article>
-            ))}
+                  <div className="biz-metrics">
+                    <div><b>{biz.metricA}</b><small>{biz.metricALabel}</small></div>
+                    <div><b>{biz.metricB}</b><small>{biz.metricBLabel}</small></div>
+                  </div>
+                  <div>
+                    <div className="goal-row"><span>Quarterly goal</span><b>{biz.goal}%</b></div>
+                    <div className="progress"><i style={{ width: `${biz.goal}%` }} /></div>
+                  </div>
+                  <div className="biz-next"><b>Next</b>{biz.next}</div>
+                  <div className="biz-open">
+                    <span>{openCount} open task{openCount === 1 ? "" : "s"} · Tap to open tasks</span>
+                    <ChevronIcon />
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </section>
 
@@ -606,18 +930,24 @@ export default function BestieApp() {
             <div>
               <div className="eyebrow">One assistant per job</div>
               <h1 className="page-title">Bestie <em>Team</em></h1>
-              <p className="verse">Lior, your Lead Bestie, manages the team. Flip a switch to pause or wake a Bestie.</p>
+              <p className="verse">Tap a Bestie to open her duties, add work, and check items off. Use the switch to pause or wake her.</p>
             </div>
           </div>
           {lead && (
-            <div className="lead-card">
-              <div className="lead-av">{lead.initial}</div>
-              <div>
-                <div className="role">{lead.role}</div>
-                <h2>{lead.name}</h2>
-                <p>Runs the morning briefing, hands every task to the right specialist, and brings back only what needs your yes. She reports to you, and nobody else.</p>
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
+            <div className="lead-card lead-tap">
+              <button type="button" className="lead-open" onClick={() => openTeamMember(lead)}>
+                <div className="lead-av">{lead.initial}</div>
+                <div>
+                  <div className="role">{lead.role}</div>
+                  <h2>{lead.name}</h2>
+                  <p>Runs the morning briefing, hands every task to the right specialist, and brings back only what needs your yes. She reports to you, and nobody else.</p>
+                  <div className="biz-open light">
+                    <span>Tap to open duties</span>
+                    <ChevronIcon />
+                  </div>
+                </div>
+              </button>
+              <div className="lead-switch">
                 <button
                   className="switch"
                   role="switch"
@@ -642,9 +972,15 @@ export default function BestieApp() {
                     onClick={() => mutate("/api/team", { id: member.id }, `${member.name} is ${member.active ? "paused" : "back on duty"}.`)}
                   />
                 </div>
-                <div><h3>{member.name}</h3><div className="role">{member.role}</div></div>
-                <ul className="owns">{member.owns.map((line) => <li key={line}>{line}</li>)}</ul>
-                <div className="member-foot"><span>{member.footnote}</span><span className={`state ${member.active ? "on" : "off"}`}>{member.active ? "Active" : "Paused"}</span></div>
+                <button type="button" className="member-open" onClick={() => openTeamMember(member)}>
+                  <div><h3>{member.name}</h3><div className="role">{member.role}</div></div>
+                  <ul className="owns">{member.owns.map((line) => <li key={line}>{line}</li>)}</ul>
+                  <div className="member-foot"><span>{member.footnote}</span><span className={`state ${member.active ? "on" : "off"}`}>{member.active ? "Active" : "Paused"}</span></div>
+                  <div className="biz-open">
+                    <span>Tap to open duties</span>
+                    <ChevronIcon />
+                  </div>
+                </button>
               </article>
             ))}
           </div>
@@ -653,12 +989,225 @@ export default function BestieApp() {
 
       <nav className="tabbar" aria-label="Rooms">
         {VIEWS.map((item) => (
-          <button key={item.id} className={view === item.id ? "active" : ""} onClick={() => setView(item.id)}>
+          <button key={item.id} className={view === item.id ? "active" : ""} onClick={() => { closeSheets(); setView(item.id); }}>
             <RoomIcon id={item.id} />
             {item.short}
           </button>
         ))}
       </nav>
+
+      {openEvent && (
+        <Sheet title={openEvent.title} eyebrow={openEvent.time} onClose={closeSheets}>
+          <p className="sheet-copy">{openEvent.detail}</p>
+          <div className="sheet-meta"><span className="tag">{openEvent.tag}</span></div>
+          <CopyForLiorButton
+            id={`sch-${openEvent.id}`}
+            text={schedulePrompt(openEvent)}
+            copiedId={copiedId}
+            onCopied={markCopied}
+            wide
+          />
+          <button
+            type="button"
+            className="solid-btn"
+            onClick={() => mutate("/api/briefing", { action: "delete-schedule", id: openEvent.id }, "Schedule item removed").then((ok) => {
+              if (ok) closeSheets();
+            })}
+          >
+            Delete from schedule
+          </button>
+        </Sheet>
+      )}
+
+      {openReel && (
+        <Sheet title="Edit reel" eyebrow={openReel.day} onClose={closeSheets}>
+          <form
+            className="stack-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              mutate(
+                "/api/content",
+                { action: "update-reel", id: openReel.id, title: reelEditTitle, hook: reelEditHook },
+                "Reel updated",
+              ).then((ok) => {
+                if (ok) closeSheets();
+              });
+            }}
+          >
+            <input value={reelEditTitle} onChange={(event) => setReelEditTitle(event.target.value)} placeholder="Reel title" aria-label="Edit reel title" />
+            <input value={reelEditHook} onChange={(event) => setReelEditHook(event.target.value)} placeholder="Hook" aria-label="Edit reel hook" />
+            <button className="solid-btn" type="submit">Save reel</button>
+          </form>
+          <button
+            type="button"
+            className="status"
+            data-s={openReel.status}
+            style={{ marginTop: 12 }}
+            onClick={() => mutate("/api/content", { id: openReel.id }, `Moved to ${REEL_STATUSES[(openReel.status + 1) % 4]}`).then((ok) => {
+              if (!ok) return;
+              setOpenReel({ ...openReel, status: ((openReel.status + 1) % 4) as Reel["status"] });
+            })}
+          >
+            {REEL_STATUSES[openReel.status]}
+          </button>
+          <button
+            type="button"
+            className="solid-btn"
+            style={{ marginTop: 12 }}
+            onClick={() => mutate("/api/content", { action: "delete-reel", id: openReel.id }, "Reel deleted").then((ok) => {
+              if (ok) closeSheets();
+            })}
+          >
+            Delete reel
+          </button>
+        </Sheet>
+      )}
+
+      {openBiz && (
+        <Sheet title={openBiz.name} eyebrow={openBiz.kind} onClose={closeSheets}>
+          <div className="sheet-pills">
+            <span className={`pill ${openBiz.pill}`}>{openBiz.pillLabel}</span>
+            <span className="meta">{bizTasks.filter((item) => !item.done).length} open</span>
+          </div>
+          <p className="sheet-copy">{openBiz.next}</p>
+          <ul className="todo sheet-todo">
+            {bizTasks.length === 0 ? (
+              <li className="empty-row">No tasks yet. Add the first one below.</li>
+            ) : bizTasks.map((item) => (
+              <li key={item.id} className={item.done ? "done" : ""}>
+                <button
+                  type="button"
+                  className="todo-main"
+                  role="checkbox"
+                  aria-checked={item.done}
+                  onClick={() => mutate("/api/businesses", { action: "toggle-task", id: item.id })}
+                >
+                  <span className="check"><CheckIcon /></span>
+                  <span className="txt">
+                    <b>{item.title}</b>
+                    <small>
+                      {item.due ? <span className="prio">{item.due}</span> : "No due date"}
+                      {" · "}
+                      <span className={`prio ${item.priority}`}>{PRIORITY_LABEL[item.priority]}</span>
+                    </small>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={`Delete ${item.title}`}
+                  onClick={() => mutate("/api/businesses", { action: "delete-task", id: item.id }, "Task deleted")}
+                >
+                  ×
+                </button>
+                <CopyForLiorButton
+                  id={`biz-${item.id}`}
+                  text={businessTaskPrompt(item, openBiz.name)}
+                  copiedId={copiedId}
+                  onCopied={markCopied}
+                  wide
+                />
+              </li>
+            ))}
+          </ul>
+          <form
+            className="stack-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!bizTaskTitle.trim()) return;
+              mutate(
+                "/api/businesses",
+                {
+                  action: "add-task",
+                  businessId: openBiz.id,
+                  title: bizTaskTitle,
+                  due: bizTaskDue,
+                  priority: bizTaskPriority,
+                },
+                "Task saved",
+              ).then((ok) => {
+                if (!ok) return;
+                setBizTaskTitle("");
+                setBizTaskDue("");
+                setBizTaskPriority("normal");
+              });
+            }}
+          >
+            <input value={bizTaskTitle} onChange={(event) => setBizTaskTitle(event.target.value)} placeholder="Add a task" aria-label="New business task" />
+            <div className="form-row">
+              <input value={bizTaskDue} onChange={(event) => setBizTaskDue(event.target.value)} placeholder="Due date (optional)" aria-label="Task due date" />
+              <select className="field" value={bizTaskPriority} onChange={(event) => setBizTaskPriority(event.target.value as TaskPriority)} aria-label="Task priority">
+                {TASK_PRIORITIES.map((level) => <option key={level} value={level}>{PRIORITY_LABEL[level]}</option>)}
+              </select>
+            </div>
+            <button className="solid-btn" type="submit">Add task</button>
+          </form>
+          <label className="sheet-label" htmlFor="biz-note">House note</label>
+          <textarea
+            id="biz-note"
+            className="note-edit"
+            value={bizNote}
+            onChange={(event) => setBizNote(event.target.value)}
+            onBlur={() => {
+              if (bizNote !== openBiz.note) {
+                mutate("/api/businesses", { id: openBiz.id, note: bizNote }, "Note saved");
+              }
+            }}
+          />
+        </Sheet>
+      )}
+
+      {openMember && (
+        <Sheet title={openMember.name} eyebrow={openMember.role} onClose={closeSheets}>
+          <div className="sheet-switch">
+            <span>{openMember.active ? "On duty" : "Paused"}</span>
+            <button
+              className="switch"
+              role="switch"
+              aria-checked={openMember.active}
+              aria-label={`Toggle ${openMember.name}`}
+              onClick={() => mutate("/api/team", { id: openMember.id }, `${openMember.name} is ${openMember.active ? "paused" : "back on duty"}.`)}
+            />
+          </div>
+          <ul className="todo sheet-todo">
+            {memberItems.map((item) => (
+              <li key={item.id} className={item.done ? "done" : ""}>
+                <button
+                  type="button"
+                  className="todo-main"
+                  role="checkbox"
+                  aria-checked={item.done}
+                  onClick={() => mutate("/api/team", { action: "toggle-item", id: item.id })}
+                >
+                  <span className="check"><CheckIcon /></span>
+                  <span className="txt"><b>{item.text}</b></span>
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={`Delete ${item.text}`}
+                  onClick={() => mutate("/api/team", { action: "delete-item", id: item.id }, "Duty removed")}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+          <form
+            className="quick-add"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!teamDraft.trim()) return;
+              mutate("/api/team", { action: "add-item", memberId: openMember.id, text: teamDraft }, "Duty added").then((ok) => {
+                if (ok) setTeamDraft("");
+              });
+            }}
+          >
+            <input value={teamDraft} onChange={(event) => setTeamDraft(event.target.value)} placeholder="Add a duty" aria-label="Add a duty" />
+            <button type="submit">Add</button>
+          </form>
+        </Sheet>
+      )}
 
       <div className={`toast${toast ? " show" : ""}`}>{toast}</div>
     </div>
