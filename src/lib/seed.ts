@@ -1,0 +1,369 @@
+import { nid } from "./ids";
+import { atlantaDateKey, atlantaWeekday } from "./time";
+import type { BestieState, ScheduleItem } from "./types";
+
+function item(time: string, start: string, title: string, detail: string, tag: string): ScheduleItem {
+  return { id: nid("sch"), time, start, title, detail, tag };
+}
+
+export function defaultSchedule(date = new Date()): ScheduleItem[] {
+  const day = atlantaWeekday(date);
+  const key = atlantaDateKey(date);
+  const christmas = key.endsWith("-12-25");
+
+  if (christmas) {
+    return [
+      item("8:15 AM", "8:15", "Christmas Morning Prayer", "Faith first · a quiet start before the day opens", "Faith"),
+      item("10:30 AM", "10:30", "CEO Hour", "Bestie HQ · priorities, inbox, and the week ahead", "HQ"),
+      item("1:00 PM", "13:00", "Content & Reels Review", "Approve hooks and the next filming block", "Content"),
+      item("4:00 PM", "16:00", "Family Time", "Atlanta · rest, presence, and no extra meetings", "Home"),
+      item("7:00 PM", "19:00", "Evening Gratitude", "Close the day in prayer", "Faith"),
+    ];
+  }
+
+  if (day === 1) {
+    return [
+      item("8:15 AM", "8:15", "Morning Prayer", "After Yes · led by you", "Faith"),
+      item("10:00 AM", "10:00", "Koil Beauty Institute", "Day classes · 10:00 AM to 1:00 PM", "Beauty"),
+      item("3:00 PM", "15:00", "CEO Block", "Approvals, sponsor notes, and Bestie HQ", "HQ"),
+      item("6:00 PM", "18:00", "Koil Night Class", "Koil Beauty Institute · 6:00 to 8:00 PM", "Beauty"),
+    ];
+  }
+
+  if (day === 2) {
+    return [
+      item("9:00 AM", "9:00", "CEO Focus Block", "Writing, approvals, and The S. Robinson Group", "HQ"),
+      item("1:00 PM", "13:00", "Content Block", "Scripts and hooks ready in Content & Reels", "Content"),
+      item("7:00 PM", "19:00", "Bible Study", "After Yes · Tuesday 7:00 PM", "Faith"),
+    ];
+  }
+
+  if (day === 3) {
+    return [
+      item("8:15 AM", "8:15", "Morning Prayer & The Activator", "Faith first, then the calendar", "Faith"),
+      item("10:00 AM", "10:00", "Koil Beauty Institute", "Day classes · 10:00 AM to 1:00 PM", "Beauty"),
+      item("6:00 PM", "18:00", "Elevate Her Session", "Elevate Her · 6:00 to 7:00 PM", "Community"),
+      item("7:00 PM", "19:00", "Koil Night Class", "Koil Beauty Institute · 7:00 to 9:00 PM", "Beauty"),
+    ];
+  }
+
+  if (day === 0) {
+    return [
+      item("9:00 AM", "9:00", "Sunday Worship & Rest", "Atlanta · keep the day light", "Faith"),
+      item("4:00 PM", "16:00", "Week Ahead Glance", "Lior holds the briefing for Monday morning", "HQ"),
+    ];
+  }
+
+  return [
+    item("8:15 AM", "8:15", "Morning Prayer & The Activator", "Faith first, then the calendar", "Faith"),
+    item("10:00 AM", "10:00", "CEO Block", "Approvals and business notes across the house", "HQ"),
+    item("1:00 PM", "13:00", "Record Reels", "Scripts and hooks ready in Content & Reels", "Content"),
+    item("3:30 PM", "15:30", "Brand or Sponsor Window", "The S. Robinson Group · brief ready if a call is booked", "Brand"),
+    item("6:30 PM", "18:30", "Evening Close", "Review what your Besties handled", "HQ"),
+  ];
+}
+
+export function defaultNote(date = new Date()): string {
+  const day = atlantaWeekday(date);
+  const christmas = atlantaDateKey(date).endsWith("-12-25");
+  if (christmas) {
+    return "Merry Christmas, Dr. Shaunell. Atlanta can stay quiet today. Your Besties are holding the house: After Yes is covered, Koil is set for Monday, and only a few things wait on your yes. Rest, pray, and lead from peace.";
+  }
+  if (day === 1) {
+    return "Good morning, Dr. Shaunell. After Yes prayer is at 8:15, then Koil day classes from 10 to 1 and night class from 6 to 8. Your Besties already lined up the notes. Go lead.";
+  }
+  if (day === 2) {
+    return "Tuesday is Bible study night at 7:00. After Yes Bestie has the outline started. Keep the afternoon clear enough to pray over what you will teach.";
+  }
+  if (day === 3) {
+    return "Wednesday is a full house: Koil from 10 to 1, Elevate Her from 6 to 7, then Koil night class from 7 to 9. Elevate Her Bestie and Koil Beauty Bestie have the rooms ready.";
+  }
+  return "Morning, Dr. Shaunell. While you were in prayer, your Besties got to work. After Yes, Elevate Her, Koil, Zenvori, The S. Robinson Group, and Build Your Bestie are covered. Only a few things are waiting on you. Everything else is handled. Go lead.";
+}
+
+export function seedState(date = new Date()): BestieState {
+  return {
+    note: defaultNote(date),
+    noteStats: { handled: "47", givenBack: "3.5h" },
+    scheduleDate: atlantaDateKey(date),
+    schedule: defaultSchedule(date),
+    priorities: [
+      {
+        id: nid("pri"),
+        title: "Approve the After Yes prayer notes",
+        detail: "After Yes Bestie drafted them · Monday 8:15 AM",
+        due: "Before Monday",
+        done: false,
+      },
+      {
+        id: nid("pri"),
+        title: "Review the Koil enrollment snapshot",
+        detail: "Koil Beauty Bestie · day and night class numbers",
+        due: "This week",
+        done: false,
+      },
+      {
+        id: nid("pri"),
+        title: "Pick the next reel hook",
+        detail: "Hook bank is ready in Content & Reels",
+        due: "Before filming",
+        done: false,
+      },
+    ],
+    handled: [
+      {
+        id: nid("han"),
+        initial: "A",
+        title: "After Yes Bestie drafted this week's prayer points",
+        detail: "Monday 8:15 AM Morning Prayer · ready for your yes",
+        status: "done",
+      },
+      {
+        id: nid("han"),
+        initial: "K",
+        title: "Koil Beauty Bestie prepped class notes",
+        detail: "Monday and Wednesday day classes",
+        status: "done",
+      },
+      {
+        id: nid("han"),
+        initial: "E",
+        title: "Elevate Her Bestie outlined Wednesday's session",
+        detail: "6:00 to 7:00 PM · talking points drafted",
+        status: "done",
+      },
+      {
+        id: nid("han"),
+        initial: "L",
+        title: "Lior is watching the open queue",
+        detail: "Hand It To Lior · live now",
+        status: "working",
+      },
+    ],
+    delegations: [],
+    reels: [
+      {
+        id: nid("reel"),
+        day: "Monday",
+        title: "Meet my AI Chief of Staff",
+        hook: "You don't need another app. You need a Bestie.",
+        status: 3,
+      },
+      {
+        id: nid("reel"),
+        day: "Tuesday",
+        title: "How I run the whole house",
+        hook: "I run a full house of businesses. My AI team runs the busywork.",
+        status: 2,
+      },
+      {
+        id: nid("reel"),
+        day: "Wednesday",
+        title: "One assistant per job",
+        hook: "Stop being the CEO and the assistant.",
+        status: 1,
+      },
+      {
+        id: nid("reel"),
+        day: "Thursday",
+        title: "Beauty pros and the midnight DMs",
+        hook: "Beauty pros, stop answering DMs at midnight.",
+        status: 1,
+      },
+      {
+        id: nid("reel"),
+        day: "Friday",
+        title: "My faith-first morning with AI",
+        hook: "Faith first, then the calendar.",
+        status: 0,
+      },
+    ],
+    hooks: [
+      { id: nid("hook"), text: "You don't need another app. You need a Bestie who runs the business with you." },
+      { id: nid("hook"), text: "I run a full house of businesses. My AI team runs the busywork." },
+      { id: nid("hook"), text: "If you're the CEO and the assistant, we need to talk." },
+      { id: nid("hook"), text: "Beauty pros, stop answering DMs at midnight." },
+      { id: nid("hook"), text: "Faith first, then the calendar. Here's how my AI team starts my day." },
+    ],
+    film: [
+      { id: nid("film"), text: "Pick the hook from the hook bank", done: true },
+      { id: nid("film"), text: "Approve the script", done: true },
+      { id: nid("film"), text: "Open Bestie HQ from your Home Screen", done: false },
+      { id: nid("film"), text: "Record the walkthrough on your iPhone", done: false },
+      { id: nid("film"), text: "Add captions and the hook text", done: false },
+      { id: nid("film"), text: "Post and reply to comments", done: false },
+    ],
+    businesses: [
+      {
+        id: "after-yes",
+        logo: "A",
+        name: "After Yes",
+        kind: "Faith & Ministry",
+        pill: "on",
+        pillLabel: "Bible study Tue",
+        metricA: "600",
+        metricALabel: "study members",
+        metricB: "2",
+        metricBLabel: "weekly gatherings",
+        goal: 90,
+        next: "Monday 8:15 AM Morning Prayer · Tuesday 7:00 PM Bible Study",
+        note: "Keep Monday prayer and Tuesday Bible study protected.",
+      },
+      {
+        id: "elevate-her",
+        logo: "E",
+        name: "Elevate Her",
+        kind: "Women's Community",
+        pill: "on",
+        pillLabel: "Wednesdays",
+        metricA: "640",
+        metricALabel: "women in community",
+        metricB: "38",
+        metricBLabel: "joined this month",
+        goal: 81,
+        next: "Wednesday 6:00–7:00 PM session",
+        note: "Talking points stay with Elevate Her Bestie until you review.",
+      },
+      {
+        id: "koil",
+        logo: "K",
+        name: "Koil Beauty Institute",
+        kind: "Beauty Institute",
+        pill: "on",
+        pillLabel: "In session",
+        metricA: "86",
+        metricALabel: "students enrolled",
+        metricB: "12",
+        metricBLabel: "new this month",
+        goal: 72,
+        next: "Mon & Wed 10 AM–1 PM · Mon 6–8 PM · Wed 7–9 PM",
+        note: "Day classes and night classes stay on the Monday and Wednesday rhythm.",
+      },
+      {
+        id: "zenvori",
+        logo: "Z",
+        name: "Zenvori",
+        kind: "Athletic Brand",
+        pill: "soon",
+        pillLabel: "Content week",
+        metricA: "24",
+        metricALabel: "orders this week",
+        metricB: "3",
+        metricBLabel: "collabs in talks",
+        goal: 58,
+        next: "Product reel and collab follow-ups",
+        note: "Zenvori Bestie is holding the content week.",
+      },
+      {
+        id: "robinson",
+        logo: "S",
+        name: "The S. Robinson Group",
+        kind: "Consulting Group",
+        pill: "wait",
+        pillLabel: "Pitch pending",
+        metricA: "4",
+        metricALabel: "active clients",
+        metricB: "2",
+        metricBLabel: "proposals out",
+        goal: 66,
+        next: "Sponsor and client follow-ups",
+        note: "Nothing goes out without your yes.",
+      },
+      {
+        id: "bestie",
+        logo: "B",
+        name: "Build Your Bestie",
+        kind: "Bestie HQ · 2027 AI Program",
+        pill: "soon",
+        pillLabel: "Launching 2027",
+        metricA: "8",
+        metricALabel: "modules planned",
+        metricB: "2",
+        metricBLabel: "modules drafted",
+        goal: 25,
+        next: "Outline the next module with AI Academy Bestie",
+        note: "Bestie HQ is the command center. Build Your Bestie is the program.",
+      },
+    ],
+    team: [
+      {
+        id: "lior",
+        initial: "L",
+        name: "Lior",
+        role: "Lead Bestie",
+        owns: [
+          "Runs the morning briefing",
+          "Hands every task to the right specialist",
+          "Brings back only what needs your yes",
+        ],
+        footnote: "Reports to you, and nobody else",
+        active: true,
+        lead: true,
+      },
+      {
+        id: "after-yes",
+        initial: "A",
+        name: "After Yes Bestie",
+        role: "Faith & Ministry",
+        owns: ["Monday 8:15 AM Morning Prayer", "Tuesday 7:00 PM Bible Study", "Prayer notes and follow-ups"],
+        footnote: "Prayer points drafted",
+        active: true,
+      },
+      {
+        id: "elevate",
+        initial: "E",
+        name: "Elevate Her Bestie",
+        role: "Women's Community",
+        owns: ["Wednesday 6:00–7:00 PM session", "Talking points and reminders", "Community follow-up"],
+        footnote: "Session outline ready",
+        active: true,
+      },
+      {
+        id: "koil",
+        initial: "K",
+        name: "Koil Beauty Bestie",
+        role: "Beauty Institute",
+        owns: ["Mon & Wed 10 AM–1 PM classes", "Monday 6–8 PM night class", "Wednesday 7–9 PM night class"],
+        footnote: "Class notes prepped",
+        active: true,
+      },
+      {
+        id: "zenvori",
+        initial: "Z",
+        name: "Zenvori Bestie",
+        role: "Athletic Brand",
+        owns: ["Orders and collabs", "Product content", "Brand calendar"],
+        footnote: "Content week in motion",
+        active: true,
+      },
+      {
+        id: "book",
+        initial: "B",
+        name: "Book Bestie",
+        role: "Writing & The S. Robinson Group",
+        owns: ["Manuscript pages", "Client briefs", "Sponsor and proposal drafts"],
+        footnote: "Pages and pitches held",
+        active: true,
+      },
+      {
+        id: "construction",
+        initial: "C",
+        name: "Construction Bestie",
+        role: "Build-Out & Sites",
+        owns: ["Punch lists and dates", "Contractor follow-ups", "Decisions that need your yes"],
+        footnote: "Site notes current",
+        active: true,
+      },
+      {
+        id: "academy",
+        initial: "I",
+        name: "AI Academy Bestie",
+        role: "Build Your Bestie",
+        owns: ["Course modules and lessons", "Skool community posts", "Launch plan tracking"],
+        footnote: "Module 2 updated",
+        active: true,
+      },
+    ],
+    updatedAt: new Date().toISOString(),
+  };
+}
