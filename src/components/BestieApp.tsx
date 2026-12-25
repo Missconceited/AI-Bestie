@@ -19,6 +19,14 @@ import {
   formatAtlantaDate,
   greetingWord,
 } from "@/lib/time";
+import { copyText } from "@/lib/clipboard";
+import {
+  allOpenLiorPrompt,
+  businessTaskPrompt,
+  delegationPrompt,
+  priorityPrompt,
+  schedulePrompt,
+} from "@/lib/liorPrompt";
 
 const VIEWS: { id: ViewId; label: string; short: string }[] = [
   { id: "today", label: "Today", short: "Today" },
@@ -47,6 +55,45 @@ function CheckIcon() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
       <path d="M5 12l5 5L19 7" />
     </svg>
+  );
+}
+
+function CopyForLiorButton({
+  id,
+  text,
+  copiedId,
+  onCopied,
+  wide = false,
+  label = "Copy for Lior",
+}: {
+  id: string;
+  text: string;
+  copiedId: string;
+  onCopied: (id: string, ok: boolean) => void;
+  wide?: boolean;
+  label?: string;
+}) {
+  const copied = copiedId === id;
+  return (
+    <button
+      type="button"
+      className={`copy-lior${copied ? " copied" : ""}${wide ? " wide" : ""}`}
+      onClick={async (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const ok = await copyText(text);
+        onCopied(id, ok);
+      }}
+    >
+      {copied ? (
+        <>
+          <CheckIcon />
+          Copied!
+        </>
+      ) : (
+        label
+      )}
+    </button>
   );
 }
 
@@ -202,6 +249,8 @@ export default function BestieApp() {
   const [scheduleTitle, setScheduleTitle] = useState("");
   const [reelEditTitle, setReelEditTitle] = useState("");
   const [reelEditHook, setReelEditHook] = useState("");
+  const [copiedId, setCopiedId] = useState("");
+  const copyTimer = useRef<number | null>(null);
   const [bizTaskTitle, setBizTaskTitle] = useState("");
   const [bizTaskDue, setBizTaskDue] = useState("");
   const [bizTaskPriority, setBizTaskPriority] = useState<TaskPriority>("normal");
@@ -305,6 +354,17 @@ export default function BestieApp() {
       showToast(message);
       return false;
     }
+  }
+
+  function markCopied(id: string, ok: boolean) {
+    if (!ok) {
+      showToast("Could not copy. Try again.");
+      return;
+    }
+    setCopiedId(id);
+    showToast("Copied for Lior");
+    if (copyTimer.current) window.clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => setCopiedId(""), 2000);
   }
 
   function closeSheets() {
@@ -480,10 +540,19 @@ export default function BestieApp() {
                   <li key={item.id} className={index === nextIndex ? "next" : ""}>
                     <div className="time">{item.time}</div>
                     <div className="rail"><i /></div>
-                    <button type="button" className="event event-btn" onClick={() => setOpenEvent(item)}>
-                      <div><b>{item.title}</b><small>{item.detail}</small></div>
-                      <span className={`tag${index === nextIndex ? " dark" : ""}`}>{index === nextIndex ? "Next up" : item.tag}</span>
-                    </button>
+                    <div className="event-stack">
+                      <button type="button" className="event event-btn" onClick={() => setOpenEvent(item)}>
+                        <div><b>{item.title}</b><small>{item.detail}</small></div>
+                        <span className={`tag${index === nextIndex ? " dark" : ""}`}>{index === nextIndex ? "Next up" : item.tag}</span>
+                      </button>
+                      <CopyForLiorButton
+                        id={`sch-row-${item.id}`}
+                        text={schedulePrompt(item)}
+                        copiedId={copiedId}
+                        onCopied={markCopied}
+                        wide
+                      />
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -542,6 +611,13 @@ export default function BestieApp() {
                       >
                         ×
                       </button>
+                      <CopyForLiorButton
+                        id={`pri-${item.id}`}
+                        text={priorityPrompt(item)}
+                        copiedId={copiedId}
+                        onCopied={markCopied}
+                        wide
+                      />
                     </li>
                   ))}
                 </ul>
@@ -597,6 +673,13 @@ export default function BestieApp() {
               <h1 className="page-title">Hand It To <em>Lior</em></h1>
               <p className="verse">Tell Lior what you need, pick the Bestie or business, and watch the live queue.</p>
             </div>
+            <CopyForLiorButton
+              id="copy-all-lior"
+              text={allOpenLiorPrompt(state.delegations) || "Hey Lior — there are no open tasks right now."}
+              copiedId={copiedId}
+              onCopied={markCopied}
+              label="Copy All for Lior"
+            />
           </div>
           <div className="grid-content">
             <div className="card composer-card">
@@ -646,6 +729,13 @@ export default function BestieApp() {
                           {item.status}
                         </button>
                       </div>
+                      <CopyForLiorButton
+                        id={`del-${item.id}`}
+                        text={delegationPrompt(item)}
+                        copiedId={copiedId}
+                        onCopied={markCopied}
+                        wide
+                      />
                       <p className="plan-foot">{item.planIntro}</p>
                       <ul className="plan">
                         {item.planSteps.map((step) => (
@@ -910,6 +1000,13 @@ export default function BestieApp() {
         <Sheet title={openEvent.title} eyebrow={openEvent.time} onClose={closeSheets}>
           <p className="sheet-copy">{openEvent.detail}</p>
           <div className="sheet-meta"><span className="tag">{openEvent.tag}</span></div>
+          <CopyForLiorButton
+            id={`sch-${openEvent.id}`}
+            text={schedulePrompt(openEvent)}
+            copiedId={copiedId}
+            onCopied={markCopied}
+            wide
+          />
           <button
             type="button"
             className="solid-btn"
@@ -1003,6 +1100,13 @@ export default function BestieApp() {
                 >
                   ×
                 </button>
+                <CopyForLiorButton
+                  id={`biz-${item.id}`}
+                  text={businessTaskPrompt(item, openBiz.name)}
+                  copiedId={copiedId}
+                  onCopied={markCopied}
+                  wide
+                />
               </li>
             ))}
           </ul>
