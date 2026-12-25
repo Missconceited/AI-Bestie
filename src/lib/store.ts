@@ -130,6 +130,34 @@ function timeToStart(time: string): string {
   return `${hour}:${minute}`;
 }
 
+export async function addScheduleItem(time: string, title: string, detail = ""): Promise<BestieState> {
+  const clean = clip(title, 120);
+  if (!clean) throw new Error("Schedule title is required");
+  const clock = clip(time, 24) || "9:00 AM";
+  return mutate((state) => ({
+    ...state,
+    schedule: [
+      ...state.schedule,
+      {
+        id: nid("sch"),
+        time: clock,
+        start: timeToStart(clock),
+        title: clean,
+        detail: clip(detail, 200),
+        tag: "HQ",
+      },
+    ].slice(-16),
+    scheduleDate: atlantaDateKey(),
+  }));
+}
+
+export async function deleteScheduleItem(id: string): Promise<BestieState> {
+  return mutate((state) => ({
+    ...state,
+    schedule: state.schedule.filter((item) => item.id !== id),
+  }));
+}
+
 export async function addPriority(
   title: string,
   detail = "",
@@ -226,6 +254,24 @@ export async function addReel(title: string, hook: string, day: string): Promise
         status: 0 as ReelStatus,
       },
     ].slice(-20),
+  }));
+}
+
+export async function updateReel(id: string, title: string, hook: string): Promise<BestieState> {
+  const clean = clip(title, 120);
+  if (!clean) throw new Error("Reel title is required");
+  return mutate((state) => ({
+    ...state,
+    reels: state.reels.map((item) =>
+      item.id === id ? { ...item, title: clean, hook: clip(hook, 180) } : item,
+    ),
+  }));
+}
+
+export async function deleteReel(id: string): Promise<BestieState> {
+  return mutate((state) => ({
+    ...state,
+    reels: state.reels.filter((item) => item.id !== id),
   }));
 }
 

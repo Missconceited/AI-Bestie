@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ASSIGNEES,
   REEL_STATUSES,
   TASK_PRIORITIES,
   type BestieState,
   type Business,
+  type Reel,
   type ScheduleItem,
   type TaskPriority,
   type TeamMember,
@@ -109,16 +110,35 @@ function RoomIcon({ id }: { id: ViewId }) {
 }
 
 async function api(path: string, init?: RequestInit) {
-  const res = await fetch(path, {
-    ...init,
-    headers: { "content-type": "application/json", ...(init?.headers || {}) },
-    cache: "no-store",
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error || "Request failed");
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 12000);
+  try {
+    const res = await fetch(path, {
+      ...init,
+      credentials: "same-origin",
+      headers: { "content-type": "application/json", ...(init?.headers || {}) },
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    const text = await res.text();
+    let body: { error?: string } = {};
+    try {
+      body = text ? (JSON.parse(text) as { error?: string }) : {};
+    } catch {
+      throw new Error(res.status === 401 || text.includes("sign-in") ? "Please sign in again to save changes." : "Bestie HQ got an unexpected response. Refresh and try again.");
+    }
+    if (!res.ok) {
+      throw new Error(body.error === "unauthorized" ? "Please sign in again to save changes." : body.error || "Request failed");
+    }
+    return body;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new Error("Save timed out. Check your connection and try again.");
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timer);
   }
-  return res.json();
 }
 
 function Sheet({
@@ -173,17 +193,22 @@ export default function BestieApp() {
   const [hookDraft, setHookDraft] = useState("");
   const [filmDraft, setFilmDraft] = useState("");
   const [showInstall, setShowInstall] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [openBizId, setOpenBizId] = useState<string | null>(null);
   const [openMemberId, setOpenMemberId] = useState<string | null>(null);
   const [openEvent, setOpenEvent] = useState<ScheduleItem | null>(null);
+  const [openReel, setOpenReel] = useState<Reel | null>(null);
+  const [scheduleTime, setScheduleTime] = useState("");
+  const [scheduleTitle, setScheduleTitle] = useState("");
+  const [reelEditTitle, setReelEditTitle] = useState("");
+  const [reelEditHook, setReelEditHook] = useState("");
   const [bizTaskTitle, setBizTaskTitle] = useState("");
   const [bizTaskDue, setBizTaskDue] = useState("");
   const [bizTaskPriority, setBizTaskPriority] = useState<TaskPriority>("normal");
   const [bizNote, setBizNote] = useState("");
   const [teamDraft, setTeamDraft] = useState("");
 
-  const sheetOpen = Boolean(openBizId || openMemberId || openEvent);
+  const sheetOpen = Boolean(openBizId || openMemberId || openEvent || openReel);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -198,6 +223,7 @@ export default function BestieApp() {
         setOpenBizId(null);
         setOpenMemberId(null);
         setOpenEvent(null);
+        setOpenReel(null);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -207,15 +233,18 @@ export default function BestieApp() {
     };
   }, [sheetOpen]);
 
+  const toastTimer = useRef<number | null>(null);
   const showToast = useCallback((message: string) => {
     setToast(message);
-    window.setTimeout(() => setToast(""), 2400);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(""), 2400);
   }, []);
 
   const load = useCallback(async () => {
     const next = (await api("/api/state")) as BestieState;
     setState(next);
     setError("");
+    setSaveError("");
   }, []);
 
   useEffect(() => {
@@ -231,7 +260,9 @@ export default function BestieApp() {
     const dismissed = window.localStorage.getItem("bhq-install-dismissed") === "1";
     setShowInstall(Boolean(ios && !standalone && !dismissed));
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+      navigator.serviceWorker.register("/sw.js").then((registration) => {
+        registration.update().catch(() => undefined);
+      }).catch(() => undefined);
     }
     return () => {
       window.clearInterval(poll);
@@ -262,18 +293,17 @@ export default function BestieApp() {
   }, [openBiz?.id, openBiz?.note]);
 
   async function mutate(path: string, body: unknown, ok?: string) {
-    if (busy) return false;
-    setBusy(true);
     try {
       const next = (await api(path, { method: "POST", body: JSON.stringify(body) })) as BestieState;
       setState(next);
+      setSaveError("");
       if (ok) showToast(ok);
       return true;
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Could not save");
+      const message = err instanceof Error ? err.message : "Could not save";
+      setSaveError(message);
+      showToast(message);
       return false;
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -281,6 +311,7 @@ export default function BestieApp() {
     setOpenBizId(null);
     setOpenMemberId(null);
     setOpenEvent(null);
+    setOpenReel(null);
   }
 
   function openBusiness(biz: Business) {
@@ -388,6 +419,13 @@ export default function BestieApp() {
           </div>
         </div>
 
+        {saveError && (
+          <div className="save-error" role="alert">
+            <b>Could not save.</b> {saveError}
+            <button type="button" className="install-x" aria-label="Dismiss save error" onClick={() => setSaveError("")}>×</button>
+          </div>
+        )}
+
         {showInstall && (
           <div className="install">
             <div>
@@ -449,6 +487,28 @@ export default function BestieApp() {
                   </li>
                 ))}
               </ul>
+              <form
+                className="stack-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!scheduleTitle.trim()) return;
+                  mutate(
+                    "/api/briefing",
+                    { action: "add-schedule", time: scheduleTime || "9:00 AM", title: scheduleTitle, detail: "Added by you" },
+                    "Schedule item added",
+                  ).then((ok) => {
+                    if (!ok) return;
+                    setScheduleTime("");
+                    setScheduleTitle("");
+                  });
+                }}
+              >
+                <div className="form-row">
+                  <input value={scheduleTime} onChange={(event) => setScheduleTime(event.target.value)} placeholder="Time, like 3:00 PM" aria-label="Schedule time" />
+                  <input value={scheduleTitle} onChange={(event) => setScheduleTitle(event.target.value)} placeholder="Add a schedule item" aria-label="Add a schedule item" />
+                </div>
+                <button className="solid-btn" type="submit">Add to schedule</button>
+              </form>
             </div>
 
             <div className="stack">
@@ -551,8 +611,9 @@ export default function BestieApp() {
                 onSubmit={(event) => {
                   event.preventDefault();
                   if (!taskDraft.trim()) return;
-                  mutate("/api/delegations", { text: taskDraft, assignee }, "Handed to Lior");
-                  setTaskDraft("");
+                  mutate("/api/delegations", { text: taskDraft, assignee }, "Saved to Lior’s queue").then((ok) => {
+                    if (ok) setTaskDraft("");
+                  });
                 }}
               >
                 <textarea value={taskDraft} onChange={(event) => setTaskDraft(event.target.value)} placeholder="Write the task, like “Draft Monday’s prayer post”" aria-label="Task for Lior" />
@@ -607,7 +668,7 @@ export default function BestieApp() {
             <div>
               <div className="eyebrow">This week on Instagram & TikTok</div>
               <h1 className="page-title">Content <em>& Reels</em></h1>
-              <p className="verse">Tap a reel or its status pill to move it from idea to posted.</p>
+              <p className="verse">Tap a status pill to move a reel forward. Tap the reel to edit or delete it.</p>
             </div>
           </div>
           <div className="grid-content">
@@ -623,15 +684,25 @@ export default function BestieApp() {
               <ul className="reels">
                 {state.reels.map((reel, index) => (
                   <li key={reel.id}>
-                    <button type="button" className="reel" onClick={() => mutate("/api/content", { id: reel.id })}>
+                    <div className="reel">
                       <div className="num">{index + 1}</div>
-                      <div>
+                      <button
+                        type="button"
+                        className="reel-open"
+                        onClick={() => {
+                          setOpenReel(reel);
+                          setReelEditTitle(reel.title);
+                          setReelEditHook(reel.hook);
+                        }}
+                      >
                         <b className="title">{reel.title}</b>
                         <span className="hook">“{reel.hook}”</span>
                         <span className="day">{reel.day}</span>
-                      </div>
-                      <span className="status" data-s={reel.status}>{REEL_STATUSES[reel.status]}</span>
-                    </button>
+                      </button>
+                      <button type="button" className="status" data-s={reel.status} onClick={() => mutate("/api/content", { id: reel.id }, `Moved to ${REEL_STATUSES[(reel.status + 1) % 4]}`)}>
+                        {REEL_STATUSES[reel.status]}
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -643,9 +714,11 @@ export default function BestieApp() {
                 onSubmit={(event) => {
                   event.preventDefault();
                   if (!reelTitle.trim()) return;
-                  mutate("/api/content", { title: reelTitle, hook: reelHook, day: "This week" }, "Reel added");
-                  setReelTitle("");
-                  setReelHook("");
+                  mutate("/api/content", { title: reelTitle, hook: reelHook, day: "This week" }, "Reel added").then((ok) => {
+                    if (!ok) return;
+                    setReelTitle("");
+                    setReelHook("");
+                  });
                 }}
               >
                 <input className="field" value={reelTitle} onChange={(event) => setReelTitle(event.target.value)} placeholder="New reel title" aria-label="New reel title" />
@@ -837,6 +910,59 @@ export default function BestieApp() {
         <Sheet title={openEvent.title} eyebrow={openEvent.time} onClose={closeSheets}>
           <p className="sheet-copy">{openEvent.detail}</p>
           <div className="sheet-meta"><span className="tag">{openEvent.tag}</span></div>
+          <button
+            type="button"
+            className="solid-btn"
+            onClick={() => mutate("/api/briefing", { action: "delete-schedule", id: openEvent.id }, "Schedule item removed").then((ok) => {
+              if (ok) closeSheets();
+            })}
+          >
+            Delete from schedule
+          </button>
+        </Sheet>
+      )}
+
+      {openReel && (
+        <Sheet title="Edit reel" eyebrow={openReel.day} onClose={closeSheets}>
+          <form
+            className="stack-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              mutate(
+                "/api/content",
+                { action: "update-reel", id: openReel.id, title: reelEditTitle, hook: reelEditHook },
+                "Reel updated",
+              ).then((ok) => {
+                if (ok) closeSheets();
+              });
+            }}
+          >
+            <input value={reelEditTitle} onChange={(event) => setReelEditTitle(event.target.value)} placeholder="Reel title" aria-label="Edit reel title" />
+            <input value={reelEditHook} onChange={(event) => setReelEditHook(event.target.value)} placeholder="Hook" aria-label="Edit reel hook" />
+            <button className="solid-btn" type="submit">Save reel</button>
+          </form>
+          <button
+            type="button"
+            className="status"
+            data-s={openReel.status}
+            style={{ marginTop: 12 }}
+            onClick={() => mutate("/api/content", { id: openReel.id }, `Moved to ${REEL_STATUSES[(openReel.status + 1) % 4]}`).then((ok) => {
+              if (!ok) return;
+              setOpenReel({ ...openReel, status: ((openReel.status + 1) % 4) as Reel["status"] });
+            })}
+          >
+            {REEL_STATUSES[openReel.status]}
+          </button>
+          <button
+            type="button"
+            className="solid-btn"
+            style={{ marginTop: 12 }}
+            onClick={() => mutate("/api/content", { action: "delete-reel", id: openReel.id }, "Reel deleted").then((ok) => {
+              if (ok) closeSheets();
+            })}
+          >
+            Delete reel
+          </button>
         </Sheet>
       )}
 
