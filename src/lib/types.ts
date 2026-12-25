@@ -1,10 +1,30 @@
 export type ViewId = "today" | "lior" | "content" | "businesses" | "team";
 
+export type TaskPriority = "high" | "normal" | "low";
+
 export type Priority = {
   id: string;
   title: string;
   detail: string;
   due: string;
+  done: boolean;
+  priority?: TaskPriority;
+};
+
+export type BusinessTask = {
+  id: string;
+  businessId: string;
+  title: string;
+  due: string;
+  priority: TaskPriority;
+  done: boolean;
+  createdAt: string;
+};
+
+export type TeamItem = {
+  id: string;
+  memberId: string;
+  text: string;
   done: boolean;
 };
 
@@ -99,9 +119,13 @@ export type BestieState = {
   hooks: Hook[];
   film: FilmItem[];
   businesses: Business[];
+  businessTasks: BusinessTask[];
   team: TeamMember[];
+  teamItems: TeamItem[];
   updatedAt: string;
 };
+
+export const TASK_PRIORITIES: TaskPriority[] = ["high", "normal", "low"];
 
 export const ASSIGNEES = [
   "Lior",
