@@ -6,10 +6,23 @@ function item(time: string, start: string, title: string, detail: string, tag: s
   return { id: nid("sch"), time, start, title, detail, tag };
 }
 
+export const SUNDAY_BRIEFING_KEY = "2026-12-27";
+
+export const SUNDAY_NOTE =
+  "Good morning, Dr. Shaunell, and happy Sunday. Yesterday you sold 2 more Starter Kits (4 total, $108) and got The Bestie Report carousel up; after midnight your Brand Deal Bestie mini-class was finished and your January pitches went out. Carryover: 2 of the 10 pitches bounced (amika and BASENOR), so they need new contacts. Today: church first at 9:30, then your 10 AM and 7 PM posts (schedule the 10 AM one before you leave). 6 things are waiting on you.";
+
 export function defaultSchedule(date = new Date()): ScheduleItem[] {
   const day = atlantaWeekday(date);
   const key = atlantaDateKey(date);
   const christmas = key.endsWith("-12-25");
+
+  if (key === SUNDAY_BRIEFING_KEY) {
+    return [
+      item("9:30 AM", "9:30", "Church", "Sunday worship · Atlanta time", "Faith"),
+      item("10:00 AM", "10:00", "Morning Instagram post", "Schedule before church", "Content"),
+      item("7:00 PM", "19:00", "Evening Instagram post", "Sunday evening post", "Content"),
+    ];
+  }
 
   if (christmas) {
     return [
@@ -65,7 +78,9 @@ export function defaultSchedule(date = new Date()): ScheduleItem[] {
 
 export function defaultNote(date = new Date()): string {
   const day = atlantaWeekday(date);
-  const christmas = atlantaDateKey(date).endsWith("-12-25");
+  const key = atlantaDateKey(date);
+  const christmas = key.endsWith("-12-25");
+  if (key === SUNDAY_BRIEFING_KEY) return SUNDAY_NOTE;
   if (christmas) {
     return "Merry Christmas, Dr. Shaunell. Atlanta can stay quiet today. Your Besties are holding the house: After Yes is covered, Koil is set for Monday, and only a few things wait on your yes. Rest, pray, and lead from peace.";
   }
@@ -414,10 +429,82 @@ export function seedState(date = new Date()): BestieState {
     teamItems: [],
     updatedAt: new Date().toISOString(),
   };
-  return withSeedLists({
-    ...draft,
-    teamItems: defaultTeamItems(draft.team),
-  });
+  return applySundayBriefing(
+    withSeedLists({
+      ...draft,
+      teamItems: defaultTeamItems(draft.team),
+    }),
+    date,
+  );
+}
+
+export function sundayPriorities() {
+  return [
+    {
+      id: nid("pri"),
+      title: "Pick up your envelopes at the concierge",
+      detail: "Notice sent Saturday with a 48-hour pickup window",
+      due: "By Monday morning",
+      done: false,
+      priority: "high" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Find new contacts for bounced January pitches",
+      detail: "2 of 10 pitches bounced · amika and BASENOR",
+      due: "Carryover",
+      done: false,
+      priority: "high" as const,
+    },
+  ];
+}
+
+export function sundayWins() {
+  return [
+    {
+      id: nid("han"),
+      initial: "S",
+      title: "2 more Starter Kits sold",
+      detail: "4 kits and $108 since Christmas Day",
+      status: "done" as const,
+    },
+    {
+      id: nid("han"),
+      initial: "B",
+      title: "The Bestie Report carousel posted",
+      detail: "Yesterday’s carousel is up",
+      status: "done" as const,
+    },
+    {
+      id: nid("han"),
+      initial: "D",
+      title: "Brand Deal Bestie $47 mini-class finished",
+      detail: "10-page PDF, 3:44 walkthrough video, Stan Store listing copy",
+      status: "done" as const,
+    },
+  ];
+}
+
+export function applySundayBriefing(state: BestieState, date = new Date()): BestieState {
+  if (atlantaDateKey(date) !== SUNDAY_BRIEFING_KEY) return state;
+  if (state.briefingKey === SUNDAY_BRIEFING_KEY) return state;
+  return {
+    ...state,
+    briefingKey: SUNDAY_BRIEFING_KEY,
+    note: SUNDAY_NOTE,
+    noteStats: { handled: "$108", givenBack: "4" },
+    kitSales: {
+      amount: "$108",
+      count: "4",
+      buyers: "Jacqueline G Bland, Mesha Pemberton, Shannon Norman, Ashley Nicole",
+    },
+    carryover: ["2 of 10 January brand pitches bounced (amika and BASENOR) — need new contacts."],
+    waitingCount: 6,
+    scheduleDate: SUNDAY_BRIEFING_KEY,
+    schedule: defaultSchedule(date),
+    priorities: sundayPriorities(),
+    handled: sundayWins(),
+  };
 }
 
 export function withSeedLists(state: BestieState): BestieState {

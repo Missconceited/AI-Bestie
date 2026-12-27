@@ -1,7 +1,7 @@
 import { sql } from "./db";
 import { clip, clipMultiline, nid } from "./ids";
 import { pickPlan } from "./plans";
-import { defaultNote, defaultSchedule, seedState, withSeedLists } from "./seed";
+import { applySundayBriefing, defaultNote, defaultSchedule, seedState, withSeedLists } from "./seed";
 import { atlantaDateKey } from "./time";
 import {
   ASSIGNEES,
@@ -31,13 +31,18 @@ function stamp(state: BestieState): BestieState {
 
 function refreshDay(state: BestieState): BestieState {
   const today = atlantaDateKey();
-  if (state.scheduleDate === today) return state;
-  return stamp({
-    ...state,
-    scheduleDate: today,
-    schedule: defaultSchedule(),
-    note: defaultNote(),
-  });
+  const rolled =
+    state.scheduleDate === today
+      ? state
+      : {
+          ...state,
+          scheduleDate: today,
+          schedule: defaultSchedule(),
+          note: defaultNote(),
+        };
+  const briefed = applySundayBriefing(rolled);
+  if (briefed === state) return state;
+  return stamp(briefed);
 }
 
 async function readRow(): Promise<BestieState | null> {
@@ -68,7 +73,8 @@ export async function getState(): Promise<BestieState> {
   if (
     missingLists ||
     refreshed.scheduleDate !== existing.scheduleDate ||
-    refreshed.note !== existing.note
+    refreshed.note !== existing.note ||
+    refreshed.briefingKey !== existing.briefingKey
   ) {
     return writeRow(refreshed);
   }

@@ -520,14 +520,14 @@ export default function BestieApp() {
               <p className="body">{state.note}</p>
             </div>
             <div className="note-stats">
-              <div className="note-stat"><b>{state.noteStats.handled}</b><small>tasks handled</small></div>
-              <div className="note-stat"><b>{state.noteStats.givenBack}</b><small>given back</small></div>
+              <div className="note-stat"><b>{state.noteStats.handled}</b><small>{state.kitSales ? "Starter Kit orders" : "tasks handled"}</small></div>
+              <div className="note-stat"><b>{state.noteStats.givenBack}</b><small>{state.kitSales ? "kits since Christmas" : "given back"}</small></div>
             </div>
           </div>
 
           <div className="stats">
-            <div className="stat"><div className="ico"><Svg><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></Svg></div><div><b>{state.schedule.length}</b><small>events today</small></div></div>
-            <div className="stat"><div className="ico gold"><Svg><path d="M9 11l3 3 7-7" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9" /></Svg></div><div><b>{waiting}</b><small>waiting on you</small></div></div>
+            <div className="stat"><div className="ico gold"><Svg><path d="M12 3v18M8 8h5a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h7" /></Svg></div><div><b>{state.kitSales?.amount ?? state.schedule.length}</b><small>{state.kitSales ? `${state.kitSales.count} Starter Kits sold` : "events today"}</small></div></div>
+            <div className="stat"><div className="ico gold"><Svg><path d="M9 11l3 3 7-7" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9" /></Svg></div><div><b>{state.waitingCount ?? waiting}</b><small>waiting on you</small></div></div>
             <div className="stat"><div className="ico"><Svg><path d="M4 12l5 5L20 6" /></Svg></div><div><b>{state.handled.filter((item) => item.status === "done").length}</b><small>done by your Besties</small></div></div>
             <div className="stat"><div className="ico gold"><Svg><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M10 9l5 3-5 3V9z" /></Svg></div><div><b>{state.reels.filter((reel) => reel.status < 3).length}</b><small>reels still in motion</small></div></div>
           </div>
@@ -651,7 +651,7 @@ export default function BestieApp() {
               </div>
 
               <div className="card">
-                <div className="card-head"><h2>Handled by Your Besties</h2><span className="meta">Atlanta · today</span></div>
+                <div className="card-head"><h2>{state.briefingKey === "2026-12-27" ? "Yesterday’s Wins" : "Handled by Your Besties"}</h2><span className="meta">{state.briefingKey === "2026-12-27" ? "Saturday · since Christmas" : "Atlanta · today"}</span></div>
                 <ul className="handled">
                   {state.handled.map((item) => (
                     <li key={item.id}>
@@ -662,6 +662,15 @@ export default function BestieApp() {
                   ))}
                 </ul>
               </div>
+              {(state.carryover?.length || state.kitSales) && (
+                <div className="card">
+                  <div className="card-head"><h2>Carryover / Heads up</h2><span className="meta">Needs a new contact</span></div>
+                  {state.kitSales && <p className="kit-buyers">Starter Kit buyers since Christmas Day: {state.kitSales.buyers}.</p>}
+                  <ul className="carryover">
+                    {(state.carryover ?? []).map((line) => <li key={line}>{line}</li>)}
+                  </ul>
+                </div>
+              )}
             </div>
           </div>
         </section>

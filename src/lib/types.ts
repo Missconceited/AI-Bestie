@@ -110,6 +110,10 @@ export type HandledItem = {
 export type BestieState = {
   note: string;
   noteStats: { handled: string; givenBack: string };
+  briefingKey?: string;
+  kitSales?: { amount: string; count: string; buyers: string };
+  carryover?: string[];
+  waitingCount?: number;
   scheduleDate: string;
   schedule: ScheduleItem[];
   priorities: Priority[];
