@@ -7,6 +7,10 @@ function item(time: string, start: string, title: string, detail: string, tag: s
 }
 
 export const SUNDAY_BRIEFING_KEY = "2026-12-27";
+export const MONDAY_BRIEFING_KEY = "2026-12-28";
+
+export const MONDAY_NOTE =
+  "Good morning, Dr. Shaunell, and happy Monday. Yesterday you got Brand Deal Bestie ($47), the $87 All-In Bestie HQ Bundle, and the $60 VIP Upgrade onto Stan, and your Brand Deal Bestie logged 36 pitches sent and 35 new deals scouted. No new Starter Kit orders showed up in Gmail, so the count stays at 4 kits and $108. Carryover: pick up your concierge envelopes this morning, and the KLEONE Reel is promised by 5:00 PM ET today. Today: prayer at 8:15, Koil from 10 to 1, night class from 6 to 8, plus your 10 AM and 7 PM posts. 6 things are waiting on you.";
 
 export const SUNDAY_NOTE =
   "Good morning, Dr. Shaunell, and happy Sunday. Yesterday you sold 2 more Starter Kits (4 total, $108) and got The Bestie Report carousel up; after midnight your Brand Deal Bestie mini-class was finished and your January pitches went out. Carryover: 2 of the 10 pitches bounced (amika and BASENOR), so they need new contacts. Today: church first at 9:30, then your 10 AM and 7 PM posts (schedule the 10 AM one before you leave). 6 things are waiting on you.";
@@ -21,6 +25,17 @@ export function defaultSchedule(date = new Date()): ScheduleItem[] {
       item("9:30 AM", "9:30", "Church", "Sunday worship · Atlanta time", "Faith"),
       item("10:00 AM", "10:00", "Morning Instagram post", "Schedule before church", "Content"),
       item("7:00 PM", "19:00", "Evening Instagram post", "Sunday evening post", "Content"),
+    ];
+  }
+
+  if (key === MONDAY_BRIEFING_KEY) {
+    return [
+      item("8:15 AM", "8:15", "Morning Prayer (“The Activator”)", "Until 9:00 AM", "Faith"),
+      item("10:00 AM", "10:00", "Teach Koil Beauty Institute", "Until 1:00 PM · feed post + Story at 10:00 AM", "Koil"),
+      item("11:43 AM", "11:43", "Instagram reply window closes", "@itslaquitamichelle said “Ready order” Sunday at 11:43 AM", "Follow-up"),
+      item("5:00 PM", "17:00", "KLEONE Reel due", "Promised by 5:00 PM ET today", "Brand deal"),
+      item("6:00 PM", "18:00", "Teach Koil Beauty Institute (Night Class)", "Until 8:00 PM", "Koil"),
+      item("7:00 PM", "19:00", "Evening post + Story", "Your second daily posting time", "Content"),
     ];
   }
 
@@ -81,6 +96,7 @@ export function defaultNote(date = new Date()): string {
   const key = atlantaDateKey(date);
   const christmas = key.endsWith("-12-25");
   if (key === SUNDAY_BRIEFING_KEY) return SUNDAY_NOTE;
+  if (key === MONDAY_BRIEFING_KEY) return MONDAY_NOTE;
   if (christmas) {
     return "Merry Christmas, Dr. Shaunell. Atlanta can stay quiet today. Your Besties are holding the house: After Yes is covered, Koil is set for Monday, and only a few things wait on your yes. Rest, pray, and lead from peace.";
   }
@@ -429,11 +445,14 @@ export function seedState(date = new Date()): BestieState {
     teamItems: [],
     updatedAt: new Date().toISOString(),
   };
-  return applySundayBriefing(
-    withSeedLists({
-      ...draft,
-      teamItems: defaultTeamItems(draft.team),
-    }),
+  return applyMondayBriefing(
+    applySundayBriefing(
+      withSeedLists({
+        ...draft,
+        teamItems: defaultTeamItems(draft.team),
+      }),
+      date,
+    ),
     date,
   );
 }
@@ -504,6 +523,154 @@ export function applySundayBriefing(state: BestieState, date = new Date()): Best
     schedule: defaultSchedule(date),
     priorities: sundayPriorities(),
     handled: sundayWins(),
+  };
+}
+
+export function mondayPriorities() {
+  return [
+    {
+      id: nid("pri"),
+      title: "Pick up your envelopes at the concierge",
+      detail: "48-hour pickup window from Saturday’s notice",
+      due: "This morning",
+      done: false,
+      priority: "high" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Reply to @itslaquitamichelle",
+      detail: "She said “Ready order” on your Story Sunday at 11:43 AM",
+      due: "By 11:43 AM ET",
+      done: false,
+      priority: "high" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Deliver the KLEONE Reel",
+      detail: "Promised on Insense",
+      due: "By 5:00 PM ET today",
+      done: false,
+      priority: "high" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Approve the Insense drafts",
+      detail: "Kleone, BloomLab/Odrix pass, Lumin, and Halio are drafted, not sent",
+      due: "Today",
+      done: false,
+      priority: "normal" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Review the 35 scouted brand deals",
+      detail: "Sunday’s batch is waiting on your approval",
+      due: "Today",
+      done: false,
+      priority: "normal" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Publish your new Instagram bio",
+      detail: "Option 1, if it is not up yet",
+      due: "Today",
+      done: false,
+      priority: "normal" as const,
+    },
+  ];
+}
+
+export function mondayWins() {
+  return [
+    {
+      id: nid("han"),
+      initial: "L",
+      title: "Brand Deal Bestie is on Stan",
+      detail: "$47 mini-class is listed on stan.store/drshaunelllior",
+      status: "done" as const,
+    },
+    {
+      id: nid("han"),
+      initial: "C",
+      title: "All-In Bestie HQ Bundle listed",
+      detail: "$87 bundle: Starter Kit, Live App, and Brand Deal Bestie",
+      status: "done" as const,
+    },
+    {
+      id: nid("han"),
+      initial: "A",
+      title: "$60 VIP Upgrade listed",
+      detail: "You marked the upgrade tab done Sunday at 5:14 PM",
+      status: "done" as const,
+    },
+    {
+      id: nid("han"),
+      initial: "I",
+      title: "36 pitches sent, 35 deals scouted",
+      detail: "Brand Deal Bestie log for Sunday; scouted batch still awaits your approval",
+      status: "done" as const,
+    },
+  ];
+}
+
+export function applyMondayBriefing(state: BestieState, date = new Date()): BestieState {
+  if (atlantaDateKey(date) !== MONDAY_BRIEFING_KEY) return state;
+  if (state.briefingKey === MONDAY_BRIEFING_KEY) return state;
+  const businesses = state.businesses.map((biz) => {
+    if (biz.id === "after-yes") {
+      return { ...biz, pillLabel: "Bible study Mon", metricB: "24", metricBLabel: "days of Luke done", next: "Monday 8:15 AM prayer & study" };
+    }
+    if (biz.id === "koil") {
+      return { ...biz, pillLabel: "Enrolling", next: "Enrollment review at 10:00 AM" };
+    }
+    if (biz.id === "elevate-her") {
+      return { ...biz, next: "Wednesday session at 6:00 PM" };
+    }
+    if (biz.id === "zenvori") {
+      return { ...biz, next: "Product reel on Thursday" };
+    }
+    if (biz.id === "robinson") {
+      return { ...biz, next: "Hear back on the Uptal rate" };
+    }
+    if (biz.id === "bestie") {
+      return { ...biz, kind: "2027 AI Program on Skool", next: "Approve Q1 Skool launch post" };
+    }
+    return biz;
+  });
+  const reels = state.reels.map((reel) => {
+    if (reel.day === "Tuesday") {
+      return { ...reel, title: "How I run five businesses", hook: "I run five businesses. My AI team runs the busywork." };
+    }
+    if (reel.day === "Friday") {
+      return { ...reel, title: "My faith-first morning routine with AI", hook: "Faith first, then the calendar." };
+    }
+    return reel;
+  });
+  return {
+    ...state,
+    briefingKey: MONDAY_BRIEFING_KEY,
+    note: MONDAY_NOTE,
+    noteStats: { handled: "4", givenBack: "$108" },
+    kitSales: {
+      amount: "$108",
+      count: "4",
+      buyers: "Jacqueline G Bland, Mesha Pemberton, Shannon Norman, Ashley Nicole",
+    },
+    carryover: [
+      "Pick up your concierge envelopes this morning.",
+      "The KLEONE Reel is promised by 5:00 PM ET today.",
+    ],
+    waitingCount: 6,
+    scheduleDate: MONDAY_BRIEFING_KEY,
+    schedule: defaultSchedule(date),
+    priorities: mondayPriorities(),
+    handled: mondayWins(),
+    businesses,
+    reels,
+    hooks: state.hooks.map((hook) =>
+      hook.text.includes("I run a full house of businesses")
+        ? { ...hook, text: "I run five businesses. My AI team runs the busywork." }
+        : hook,
+    ),
   };
 }
 

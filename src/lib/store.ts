@@ -1,7 +1,7 @@
 import { sql } from "./db";
 import { clip, clipMultiline, nid } from "./ids";
 import { pickPlan } from "./plans";
-import { applySundayBriefing, defaultNote, defaultSchedule, seedState, withSeedLists } from "./seed";
+import { applyMondayBriefing, applySundayBriefing, defaultNote, defaultSchedule, seedState, withSeedLists } from "./seed";
 import { atlantaDateKey } from "./time";
 import {
   ASSIGNEES,
@@ -40,7 +40,7 @@ function refreshDay(state: BestieState): BestieState {
           schedule: defaultSchedule(),
           note: defaultNote(),
         };
-  const briefed = applySundayBriefing(rolled);
+  const briefed = applyMondayBriefing(applySundayBriefing(rolled));
   if (briefed === state) return state;
   return stamp(briefed);
 }
