@@ -1,7 +1,7 @@
 import { sql } from "./db";
 import { clip, clipMultiline, nid } from "./ids";
 import { pickPlan } from "./plans";
-import { applyMondayBriefing, applySundayBriefing, defaultNote, defaultSchedule, seedState, withSeedLists } from "./seed";
+import { applyMondayBriefing, applySundayBriefing, applyTuesdayBriefing, defaultNote, defaultSchedule, seedState, withSeedLists } from "./seed";
 import { atlantaDateKey } from "./time";
 import {
   ASSIGNEES,
@@ -40,7 +40,7 @@ function refreshDay(state: BestieState): BestieState {
           schedule: defaultSchedule(),
           note: defaultNote(),
         };
-  const briefed = applyMondayBriefing(applySundayBriefing(rolled));
+  const briefed = applyTuesdayBriefing(applyMondayBriefing(applySundayBriefing(rolled)));
   if (briefed === state) return state;
   return stamp(briefed);
 }
@@ -74,7 +74,8 @@ export async function getState(): Promise<BestieState> {
     missingLists ||
     refreshed.scheduleDate !== existing.scheduleDate ||
     refreshed.note !== existing.note ||
-    refreshed.briefingKey !== existing.briefingKey
+    refreshed.briefingKey !== existing.briefingKey ||
+    refreshed.team !== hydrated.team
   ) {
     return writeRow(refreshed);
   }

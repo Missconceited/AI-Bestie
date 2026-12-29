@@ -8,6 +8,10 @@ function item(time: string, start: string, title: string, detail: string, tag: s
 
 export const SUNDAY_BRIEFING_KEY = "2026-12-27";
 export const MONDAY_BRIEFING_KEY = "2026-12-28";
+export const TUESDAY_BRIEFING_KEY = "2026-12-29";
+
+export const TUESDAY_NOTE =
+  "Good morning, Dr. Shaunell, and happy Tuesday. Yesterday 10 paid partnership emails went out from your Gmail around 11:58 AM, you sent Hal Ware the updated construction scope and budget for 6210 Old Federal Road, and you sent the Newnan plans. No new Starter Kit orders showed up in Gmail, so the count stays at 4 kits and $108. Overnight, Mercury said Insense Ads sent you $350, posting to the account ending in 3294 in 1 business day. Carryover: the KLEONE Reel was promised by 5:00 PM ET Monday, and the IRIS rice video is still owed. Washington Design Group asked overnight, “Did you find the email?” about Semmes, and they said the revised chimney plans for 2901 Browns Mill Rd would be ready by noon today. Today: Bible study at 7:00 PM, plus your 10 AM and 7 PM posts. 6 things are waiting on you.";
 
 export const MONDAY_NOTE =
   "Good morning, Dr. Shaunell, and happy Monday. Yesterday you got Brand Deal Bestie ($47), the $87 All-In Bestie HQ Bundle, and the $60 VIP Upgrade onto Stan, and your Brand Deal Bestie logged 36 pitches sent and 35 new deals scouted. No new Starter Kit orders showed up in Gmail, so the count stays at 4 kits and $108. Carryover: pick up your concierge envelopes this morning, and the KLEONE Reel is promised by 5:00 PM ET today. Today: prayer at 8:15, Koil from 10 to 1, night class from 6 to 8, plus your 10 AM and 7 PM posts. 6 things are waiting on you.";
@@ -25,6 +29,14 @@ export function defaultSchedule(date = new Date()): ScheduleItem[] {
       item("9:30 AM", "9:30", "Church", "Sunday worship · Atlanta time", "Faith"),
       item("10:00 AM", "10:00", "Morning Instagram post", "Schedule before church", "Content"),
       item("7:00 PM", "19:00", "Evening Instagram post", "Sunday evening post", "Content"),
+    ];
+  }
+
+  if (key === TUESDAY_BRIEFING_KEY) {
+    return [
+      item("10:00 AM", "10:00", "Morning post + Story", "Your first daily posting time", "Content"),
+      item("12:00 PM", "12:00", "Revised chimney plans expected", "Washington Design Group said Monday the plans for 2901 Browns Mill Rd SE would be ready by noon today", "Permitting"),
+      item("7:00 PM", "19:00", "Saint x Savage Bible Study", "Until 8:00 PM · evening post + Story at 7:00 PM", "Faith"),
     ];
   }
 
@@ -97,6 +109,7 @@ export function defaultNote(date = new Date()): string {
   const christmas = key.endsWith("-12-25");
   if (key === SUNDAY_BRIEFING_KEY) return SUNDAY_NOTE;
   if (key === MONDAY_BRIEFING_KEY) return MONDAY_NOTE;
+  if (key === TUESDAY_BRIEFING_KEY) return TUESDAY_NOTE;
   if (christmas) {
     return "Merry Christmas, Dr. Shaunell. Atlanta can stay quiet today. Your Besties are holding the house: After Yes is covered, Koil is set for Monday, and only a few things wait on your yes. Rest, pray, and lead from peace.";
   }
@@ -445,12 +458,15 @@ export function seedState(date = new Date()): BestieState {
     teamItems: [],
     updatedAt: new Date().toISOString(),
   };
-  return applyMondayBriefing(
-    applySundayBriefing(
-      withSeedLists({
-        ...draft,
-        teamItems: defaultTeamItems(draft.team),
-      }),
+  return applyTuesdayBriefing(
+    applyMondayBriefing(
+      applySundayBriefing(
+        withSeedLists({
+          ...draft,
+          teamItems: defaultTeamItems(draft.team),
+        }),
+        date,
+      ),
       date,
     ),
     date,
@@ -671,6 +687,196 @@ export function applyMondayBriefing(state: BestieState, date = new Date()): Best
         ? { ...hook, text: "I run five businesses. My AI team runs the busywork." }
         : hook,
     ),
+  };
+}
+
+const BRIEFING_PRIORITY_TITLES = new Set([
+  "Approve the After Yes prayer notes",
+  "Review the Koil enrollment snapshot",
+  "Pick the next reel hook",
+  "Pick up your envelopes at the concierge",
+  "Find new contacts for bounced January pitches",
+  "Reply to @itslaquitamichelle",
+  "Deliver the KLEONE Reel",
+  "Approve the Insense drafts",
+  "Review the 35 scouted brand deals",
+  "Publish your new Instagram bio",
+  "Reply to Washington Design Group",
+  "Check for the revised chimney plans",
+  "Finish the IRIS rice video",
+  "Approve the IRIS and Essenherb drafts",
+  "Pick up your concierge envelopes",
+]);
+
+const BRIEFING_SCHEDULE_TITLES = new Set([
+  "Christmas Morning Prayer",
+  "CEO Hour",
+  "Content & Reels Review",
+  "Family Time",
+  "Evening Gratitude",
+  "Morning Prayer",
+  "Koil Beauty Institute",
+  "CEO Block",
+  "Koil Night Class",
+  "CEO Focus Block",
+  "Content Block",
+  "Bible Study",
+  "Morning Prayer & The Activator",
+  "Elevate Her Session",
+  "Sunday Worship & Rest",
+  "Week Ahead Glance",
+  "Record Reels",
+  "Brand or Sponsor Window",
+  "Evening Close",
+  "Church",
+  "Morning Instagram post",
+  "Evening Instagram post",
+  "Morning Prayer (“The Activator”)",
+  "Teach Koil Beauty Institute",
+  "Instagram reply window closes",
+  "KLEONE Reel due",
+  "Teach Koil Beauty Institute (Night Class)",
+  "Evening post + Story",
+  "Morning post + Story",
+  "Revised chimney plans expected",
+  "Saint x Savage Bible Study",
+]);
+
+export function tuesdayPriorities() {
+  return [
+    {
+      id: nid("pri"),
+      title: "Reply to Washington Design Group",
+      detail: "Unread overnight: “Did you find the email?” about the Semmes project",
+      due: "This morning",
+      done: false,
+      priority: "high" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Check for the revised chimney plans",
+      detail: "BB-202604578, 2901 Browns Mill Rd SE · promised by noon today",
+      due: "By 12:00 PM ET",
+      done: false,
+      priority: "high" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Deliver the KLEONE Reel",
+      detail: "Promised on Insense by 5:00 PM ET Monday; delivery is not confirmed",
+      due: "Carryover",
+      done: false,
+      priority: "high" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Finish the IRIS rice video",
+      detail: "IRIS USA wrote Monday at 11:15 AM that they look forward to seeing it",
+      due: "Carryover",
+      done: false,
+      priority: "high" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Approve the IRIS and Essenherb drafts",
+      detail: "Monday afternoon drafts, plus 17 Insense application drafts from Monday morning, none sent",
+      due: "Today",
+      done: false,
+      priority: "normal" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Pick up your concierge envelopes",
+      detail: "Saturday’s notice, if you have not picked them up yet",
+      due: "If still waiting",
+      done: false,
+      priority: "normal" as const,
+    },
+  ];
+}
+
+export function tuesdayWins() {
+  return [
+    {
+      id: nid("han"),
+      initial: "L",
+      title: "10 paid partnership emails sent",
+      detail: "From your Gmail Monday around 11:58 AM ET, including Bread Beauty Supply, EADEM, Hyper Skin, Anker, and Tlyard",
+      status: "done" as const,
+    },
+    {
+      id: nid("han"),
+      initial: "C",
+      title: "Line of credit packet sent to Hal Ware",
+      detail: "Updated construction scope and budget for 6210 Old Federal Road, Flowery Branch. He said he would review and get back to you",
+      status: "done" as const,
+    },
+    {
+      id: nid("han"),
+      initial: "A",
+      title: "Newnan plans sent",
+      detail: "You emailed the plans Monday afternoon",
+      status: "done" as const,
+    },
+    {
+      id: nid("han"),
+      initial: "I",
+      title: "Monday Activator prayer PDF sent",
+      detail: "After Yes prayer PDF for Monday, December 28",
+      status: "done" as const,
+    },
+  ];
+}
+
+function keepLeadBestie(team: BestieState["team"]): BestieState["team"] {
+  const alreadyLocked = team.some((member) => member.id === "lior" && member.lead && member.name === "Lior" && member.role === "Lead Bestie")
+    && team.every((member) => member.id === "lior" || !member.lead);
+  if (alreadyLocked) return team;
+  return team.map((member) =>
+    member.id === "lior" || member.name === "Lior"
+      ? { ...member, id: "lior", name: "Lior", role: "Lead Bestie", lead: true }
+      : { ...member, lead: false },
+  );
+}
+
+export function applyTuesdayBriefing(state: BestieState, date = new Date()): BestieState {
+  if (atlantaDateKey(date) !== TUESDAY_BRIEFING_KEY) return state;
+  if (state.briefingKey === TUESDAY_BRIEFING_KEY) {
+    const team = keepLeadBestie(state.team);
+    return team === state.team ? state : { ...state, team };
+  }
+  const previous = new Map(state.priorities.map((item) => [item.title, item]));
+  const briefing = tuesdayPriorities().map((item) => {
+    const existing = previous.get(item.title);
+    return existing ? { ...item, id: existing.id, done: existing.done } : item;
+  });
+  const keptPriorities = state.priorities.filter(
+    (item) => item.detail === "Added by you" || !BRIEFING_PRIORITY_TITLES.has(item.title),
+  );
+  const keptSchedule = state.schedule.filter(
+    (item) => item.detail === "Added by you" || !BRIEFING_SCHEDULE_TITLES.has(item.title),
+  );
+  return {
+    ...state,
+    briefingKey: TUESDAY_BRIEFING_KEY,
+    note: TUESDAY_NOTE,
+    noteStats: { handled: "4", givenBack: "$108" },
+    kitSales: state.kitSales ?? {
+      amount: "$108",
+      count: "4",
+      buyers: "Jacqueline G Bland, Mesha Pemberton, Shannon Norman, Ashley Nicole",
+    },
+    carryover: [
+      "The KLEONE Reel was promised by 5:00 PM ET Monday.",
+      "The IRIS rice video is still owed.",
+      "Washington Design Group asked overnight, “Did you find the email?” about Semmes.",
+    ],
+    waitingCount: 6,
+    scheduleDate: TUESDAY_BRIEFING_KEY,
+    schedule: [...defaultSchedule(date), ...keptSchedule.filter((item) => !defaultSchedule(date).some((next) => next.title === item.title))],
+    priorities: [...briefing, ...keptPriorities],
+    handled: tuesdayWins(),
+    team: keepLeadBestie(state.team),
   };
 }
 

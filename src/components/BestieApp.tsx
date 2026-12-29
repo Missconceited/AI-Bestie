@@ -306,6 +306,8 @@ export default function BestieApp() {
     const clockId = window.setInterval(tick, 15000);
     const standalone = window.matchMedia("(display-mode: standalone)").matches || (window.navigator as Navigator & { standalone?: boolean }).standalone;
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    document.documentElement.removeAttribute("data-theme");
+    window.localStorage.removeItem("bestieHQPalette");
     const dismissed = window.localStorage.getItem("bhq-install-dismissed") === "1";
     setShowInstall(Boolean(ios && !standalone && !dismissed));
     if ("serviceWorker" in navigator) {
@@ -520,16 +522,16 @@ export default function BestieApp() {
               <p className="body">{state.note}</p>
             </div>
             <div className="note-stats">
-              <div className="note-stat"><b>{state.noteStats.handled}</b><small>{state.briefingKey === "2026-12-28" ? "kits sold" : state.kitSales ? "Starter Kit orders" : "tasks handled"}</small></div>
-              <div className="note-stat"><b>{state.noteStats.givenBack}</b><small>{state.briefingKey === "2026-12-28" ? "in orders" : state.kitSales ? "kits since Christmas" : "given back"}</small></div>
+              <div className="note-stat"><b>{state.noteStats.handled}</b><small>{state.briefingKey === "2026-12-28" || state.briefingKey === "2026-12-29" ? "kits sold" : state.kitSales ? "Starter Kit orders" : "tasks handled"}</small></div>
+              <div className="note-stat"><b>{state.noteStats.givenBack}</b><small>{state.briefingKey === "2026-12-28" || state.briefingKey === "2026-12-29" ? "in orders" : state.kitSales ? "kits since Christmas" : "given back"}</small></div>
             </div>
           </div>
 
           <div className="stats">
-            <div className="stat"><div className="ico"><Svg><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></Svg></div><div><b>{state.briefingKey === "2026-12-28" ? state.schedule.length : state.kitSales?.amount ?? state.schedule.length}</b><small>{state.briefingKey === "2026-12-28" ? "events today" : state.kitSales ? `${state.kitSales.count} Starter Kits sold` : "events today"}</small></div></div>
+            <div className="stat"><div className="ico"><Svg><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></Svg></div><div><b>{state.briefingKey === "2026-12-28" || state.briefingKey === "2026-12-29" ? state.schedule.length : state.kitSales?.amount ?? state.schedule.length}</b><small>{state.briefingKey === "2026-12-28" || state.briefingKey === "2026-12-29" ? "events today" : state.kitSales ? `${state.kitSales.count} Starter Kits sold` : "events today"}</small></div></div>
             <div className="stat"><div className="ico gold"><Svg><path d="M9 11l3 3 7-7" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9" /></Svg></div><div><b>{state.waitingCount ?? waiting}</b><small>waiting on you</small></div></div>
-            <div className="stat"><div className="ico"><Svg><path d="M4 12l5 5L20 6" /></Svg></div><div><b>{state.briefingKey === "2026-12-28" ? "$108" : state.handled.filter((item) => item.status === "done").length}</b><small>{state.briefingKey === "2026-12-28" ? "Starter Kit orders" : "done by your Besties"}</small></div></div>
-            <div className="stat"><div className="ico gold"><Svg><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M10 9l5 3-5 3V9z" /></Svg></div><div><b>{state.briefingKey === "2026-12-28" ? 2 : state.reels.filter((reel) => reel.status < 3).length}</b><small>{state.briefingKey === "2026-12-28" ? "post times today" : "reels still in motion"}</small></div></div>
+            <div className="stat"><div className="ico"><Svg><path d="M4 12l5 5L20 6" /></Svg></div><div><b>{state.briefingKey === "2026-12-28" || state.briefingKey === "2026-12-29" ? "$108" : state.handled.filter((item) => item.status === "done").length}</b><small>{state.briefingKey === "2026-12-28" || state.briefingKey === "2026-12-29" ? "Starter Kit orders" : "done by your Besties"}</small></div></div>
+            <div className="stat"><div className="ico gold"><Svg><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M10 9l5 3-5 3V9z" /></Svg></div><div><b>{state.briefingKey === "2026-12-28" || state.briefingKey === "2026-12-29" ? 2 : state.reels.filter((reel) => reel.status < 3).length}</b><small>{state.briefingKey === "2026-12-28" || state.briefingKey === "2026-12-29" ? "post times today" : "reels still in motion"}</small></div></div>
           </div>
 
           <div className="grid-today">
@@ -651,7 +653,7 @@ export default function BestieApp() {
               </div>
 
               <div className="card">
-                <div className="card-head"><h2>{state.briefingKey === "2026-12-27" || state.briefingKey === "2026-12-28" ? "Yesterday’s Wins" : "Handled by Your Besties"}</h2><span className="meta">{state.briefingKey === "2026-12-28" ? "Sunday, December 27" : state.briefingKey === "2026-12-27" ? "Saturday · since Christmas" : "Atlanta · today"}</span></div>
+                <div className="card-head"><h2>{state.briefingKey === "2026-12-27" || state.briefingKey === "2026-12-28" || state.briefingKey === "2026-12-29" ? "Yesterday’s Wins" : "Handled by Your Besties"}</h2><span className="meta">{state.briefingKey === "2026-12-29" ? "Monday, December 28" : state.briefingKey === "2026-12-28" ? "Sunday, December 27" : state.briefingKey === "2026-12-27" ? "Saturday · since Christmas" : "Atlanta · today"}</span></div>
                 <ul className="handled">
                   {state.handled.map((item) => (
                     <li key={item.id}>
@@ -664,8 +666,8 @@ export default function BestieApp() {
               </div>
               {(state.carryover?.length || state.kitSales) && (
                 <div className="card">
-                  <div className="card-head"><h2>Carryover / Heads up</h2><span className="meta">{state.briefingKey === "2026-12-28" ? "This morning" : "Needs a new contact"}</span></div>
-                  {state.kitSales && state.briefingKey !== "2026-12-28" && <p className="kit-buyers">Starter Kit buyers since Christmas Day: {state.kitSales.buyers}.</p>}
+                  <div className="card-head"><h2>Carryover / Heads up</h2><span className="meta">{state.briefingKey === "2026-12-28" || state.briefingKey === "2026-12-29" ? "This morning" : "Needs a new contact"}</span></div>
+                  {state.kitSales && state.briefingKey !== "2026-12-28" && state.briefingKey !== "2026-12-29" && <p className="kit-buyers">Starter Kit buyers since Christmas Day: {state.kitSales.buyers}.</p>}
                   <ul className="carryover">
                     {(state.carryover ?? []).map((line) => <li key={line}>{line}</li>)}
                   </ul>
