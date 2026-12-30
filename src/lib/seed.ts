@@ -9,6 +9,10 @@ function item(time: string, start: string, title: string, detail: string, tag: s
 export const SUNDAY_BRIEFING_KEY = "2026-12-27";
 export const MONDAY_BRIEFING_KEY = "2026-12-28";
 export const TUESDAY_BRIEFING_KEY = "2026-12-29";
+export const WEDNESDAY_BRIEFING_KEY = "2026-12-30";
+
+export const WEDNESDAY_NOTE =
+  "Good morning, Dr. Shaunell, and happy Wednesday. Yesterday you sent the Semmes plan comment letter to enHance Ga at 12:18 PM ET, 10 paid partnership emails went out from your Gmail around 4:18 PM ET, and the After Yes Bible study PDF, Pressed, Not Crushed, went out before the 7:00 PM study. The OLAPLEX pitch bounced because the pr group at olaplex.com would not accept it, so 9 of those 10 landed. No new Starter Kit orders showed up in Gmail, so the count stays at 4 kits and $108. Carryover: the City of Atlanta wrote Tuesday morning that the zoning and buildings plans for 2901 Browns Mill Rd show 2 different chimney sizes, and asked you to upload the most recent plans with the revision application. No revised chimney plans from Washington Design Group showed up in Gmail after they were expected by noon Tuesday. The KLEONE Reel and the IRIS rice video are still not confirmed delivered. Today you teach Koil Beauty Institute from 10:00 AM to 1:00 PM, Elevate Her from 6:00 PM to 7:00 PM, and the Koil night class from 7:00 PM to 9:00 PM, plus your 10 AM and 7 PM posts. 6 things are waiting on you.";
 
 export const TUESDAY_NOTE =
   "Good morning, Dr. Shaunell, and happy Tuesday. Yesterday 10 paid partnership emails went out from your Gmail around 11:58 AM, you sent Hal Ware the updated construction scope and budget for 6210 Old Federal Road, and you sent the Newnan plans. No new Starter Kit orders showed up in Gmail, so the count stays at 4 kits and $108. Overnight, Mercury said Insense Ads sent you $350, posting to the account ending in 3294 in 1 business day. Carryover: the KLEONE Reel was promised by 5:00 PM ET Monday, and the IRIS rice video is still owed. Washington Design Group asked overnight, “Did you find the email?” about Semmes, and they said the revised chimney plans for 2901 Browns Mill Rd would be ready by noon today. Today: Bible study at 7:00 PM, plus your 10 AM and 7 PM posts. 6 things are waiting on you.";
@@ -29,6 +33,14 @@ export function defaultSchedule(date = new Date()): ScheduleItem[] {
       item("9:30 AM", "9:30", "Church", "Sunday worship · Atlanta time", "Faith"),
       item("10:00 AM", "10:00", "Morning Instagram post", "Schedule before church", "Content"),
       item("7:00 PM", "19:00", "Evening Instagram post", "Sunday evening post", "Content"),
+    ];
+  }
+
+  if (key === WEDNESDAY_BRIEFING_KEY) {
+    return [
+      item("10:00 AM", "10:00", "Teach Koil Beauty Institute", "Until 1:00 PM · morning post + Story at 10:00 AM", "Teaching"),
+      item("6:00 PM", "18:00", "Teach Elevate Her", "Until 7:00 PM", "Teaching"),
+      item("7:00 PM", "19:00", "Teach Koil Beauty Institute (Night Class)", "Until 9:00 PM · evening post + Story at 7:00 PM", "Teaching"),
     ];
   }
 
@@ -110,6 +122,7 @@ export function defaultNote(date = new Date()): string {
   if (key === SUNDAY_BRIEFING_KEY) return SUNDAY_NOTE;
   if (key === MONDAY_BRIEFING_KEY) return MONDAY_NOTE;
   if (key === TUESDAY_BRIEFING_KEY) return TUESDAY_NOTE;
+  if (key === WEDNESDAY_BRIEFING_KEY) return WEDNESDAY_NOTE;
   if (christmas) {
     return "Merry Christmas, Dr. Shaunell. Atlanta can stay quiet today. Your Besties are holding the house: After Yes is covered, Koil is set for Monday, and only a few things wait on your yes. Rest, pray, and lead from peace.";
   }
@@ -458,13 +471,16 @@ export function seedState(date = new Date()): BestieState {
     teamItems: [],
     updatedAt: new Date().toISOString(),
   };
-  return applyTuesdayBriefing(
-    applyMondayBriefing(
-      applySundayBriefing(
-        withSeedLists({
-          ...draft,
-          teamItems: defaultTeamItems(draft.team),
-        }),
+  return applyWednesdayBriefing(
+    applyTuesdayBriefing(
+      applyMondayBriefing(
+        applySundayBriefing(
+          withSeedLists({
+            ...draft,
+            teamItems: defaultTeamItems(draft.team),
+          }),
+          date,
+        ),
         date,
       ),
       date,
@@ -706,6 +722,8 @@ const BRIEFING_PRIORITY_TITLES = new Set([
   "Finish the IRIS rice video",
   "Approve the IRIS and Essenherb drafts",
   "Pick up your concierge envelopes",
+  "Upload the corrected chimney plans",
+  "Resend the OLAPLEX pitch",
 ]);
 
 const BRIEFING_SCHEDULE_TITLES = new Set([
@@ -740,6 +758,7 @@ const BRIEFING_SCHEDULE_TITLES = new Set([
   "Morning post + Story",
   "Revised chimney plans expected",
   "Saint x Savage Bible Study",
+  "Teach Elevate Her",
 ]);
 
 export function tuesdayPriorities() {
@@ -876,6 +895,133 @@ export function applyTuesdayBriefing(state: BestieState, date = new Date()): Bes
     schedule: [...defaultSchedule(date), ...keptSchedule.filter((item) => !defaultSchedule(date).some((next) => next.title === item.title))],
     priorities: [...briefing, ...keptPriorities],
     handled: tuesdayWins(),
+    team: keepLeadBestie(state.team),
+  };
+}
+
+export function wednesdayPriorities() {
+  return [
+    {
+      id: nid("pri"),
+      title: "Upload the corrected chimney plans",
+      detail: "City of Atlanta, BB-202604578, 2901 Browns Mill Rd SE · zoning and buildings plans show 2 different chimney sizes · upload the latest plans with the revision application, then reply",
+      due: "Today",
+      done: false,
+      priority: "high" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Check for the revised chimney plans",
+      detail: "Washington Design Group said the plans would be ready by noon Tuesday · none showed up in Gmail",
+      due: "Carryover",
+      done: false,
+      priority: "high" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Deliver the KLEONE Reel",
+      detail: "Promised on Insense by 5:00 PM ET Monday; delivery is still not confirmed",
+      due: "Carryover",
+      done: false,
+      priority: "high" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Finish the IRIS rice video",
+      detail: "IRIS USA wrote Monday that they look forward to seeing it; delivery is still not confirmed",
+      due: "Carryover",
+      done: false,
+      priority: "high" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Resend the OLAPLEX pitch",
+      detail: "Tuesday's 4:18 PM ET email bounced: the pr group at olaplex.com would not accept it",
+      due: "Today",
+      done: false,
+      priority: "normal" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Reply to Washington Design Group",
+      detail: "Their last note, Monday night: “Did you find the email?” about Semmes · no reply after that is in Gmail",
+      due: "If still open",
+      done: false,
+      priority: "normal" as const,
+    },
+  ];
+}
+
+export function wednesdayWins() {
+  return [
+    {
+      id: nid("han"),
+      initial: "S",
+      title: "Semmes comment letter sent to enHance Ga",
+      detail: "Tuesday at 12:18 PM ET, with the denied plan comment letter and process review for 2391 Semmes St",
+      status: "done" as const,
+    },
+    {
+      id: nid("han"),
+      initial: "B",
+      title: "10 paid partnership emails sent",
+      detail: "From your Gmail Tuesday around 4:18 PM ET, including 3W, Alabaster, YNAB, Raycon, Away, LAKE, Pvolve, ella+mila, and Peach & Lily. The OLAPLEX pitch bounced",
+      status: "done" as const,
+    },
+    {
+      id: nid("han"),
+      initial: "A",
+      title: "Tuesday Bible study PDF sent",
+      detail: "After Yes Bible study, Pressed, Not Crushed, plus the reflection sheet, Tuesday at 5:40 PM ET",
+      status: "done" as const,
+    },
+    {
+      id: nid("han"),
+      initial: "L",
+      title: "Lowe's Newnan order delivered",
+      detail: "Delivery confirmation for PO newnam, Tuesday morning",
+      status: "done" as const,
+    },
+  ];
+}
+
+export function applyWednesdayBriefing(state: BestieState, date = new Date()): BestieState {
+  if (atlantaDateKey(date) !== WEDNESDAY_BRIEFING_KEY) return state;
+  if (state.briefingKey === WEDNESDAY_BRIEFING_KEY) {
+    const team = keepLeadBestie(state.team);
+    return team === state.team ? state : { ...state, team };
+  }
+  const previous = new Map(state.priorities.map((item) => [item.title, item]));
+  const briefing = wednesdayPriorities().map((item) => {
+    const existing = previous.get(item.title);
+    return existing ? { ...item, id: existing.id, done: existing.done } : item;
+  });
+  const keptPriorities = state.priorities.filter(
+    (item) => item.detail === "Added by you" || !BRIEFING_PRIORITY_TITLES.has(item.title),
+  );
+  const keptSchedule = state.schedule.filter(
+    (item) => item.detail === "Added by you" || !BRIEFING_SCHEDULE_TITLES.has(item.title),
+  );
+  return {
+    ...state,
+    briefingKey: WEDNESDAY_BRIEFING_KEY,
+    note: WEDNESDAY_NOTE,
+    noteStats: { handled: "4", givenBack: "$108" },
+    kitSales: state.kitSales ?? {
+      amount: "$108",
+      count: "4",
+      buyers: "Jacqueline G Bland, Mesha Pemberton, Shannon Norman, Ashley Nicole",
+    },
+    carryover: [
+      "Upload the corrected chimney plans for 2901 Browns Mill Rd SE.",
+      "The KLEONE Reel and the IRIS rice video are still not confirmed delivered.",
+      "The OLAPLEX pitch bounced and needs to be resent.",
+    ],
+    waitingCount: 6,
+    scheduleDate: WEDNESDAY_BRIEFING_KEY,
+    schedule: [...defaultSchedule(date), ...keptSchedule.filter((item) => !defaultSchedule(date).some((next) => next.title === item.title))],
+    priorities: [...briefing, ...keptPriorities.filter((item) => !briefing.some((next) => next.title === item.title))],
+    handled: wednesdayWins(),
     team: keepLeadBestie(state.team),
   };
 }
