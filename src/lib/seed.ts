@@ -10,6 +10,10 @@ export const SUNDAY_BRIEFING_KEY = "2026-12-27";
 export const MONDAY_BRIEFING_KEY = "2026-12-28";
 export const TUESDAY_BRIEFING_KEY = "2026-12-29";
 export const WEDNESDAY_BRIEFING_KEY = "2026-12-30";
+export const THURSDAY_BRIEFING_KEY = "2026-12-31";
+
+export const THURSDAY_NOTE =
+  "Good morning, Dr. Shaunell, and happy Thursday, New Year’s Eve. Yesterday 10 paid partnership emails went out from your Gmail around 8:56 AM ET, to Live Tinted, Kitsch, Tenoverten, Bask Suncare, Pique, Quince, Our Place, BURGA, Qapital, and Mosh. BURGA and Quince sent automatic replies. You also worked the 2180 Newnan receipt with East Point. Brianna Roy asked at 12:12 PM ET for a screenshot with your name visible. Your 1:10 PM ET reply to her was blocked, and you sent the receipt to permits@ at 1:12 PM ET. Overnight, Tawanda Shumpert bought The All-In Bestie HQ Bundle for $87 at 2:23 AM ET, so Stan Store orders are now 5 and $195, counting the 4 Starter Kits at $108. Carryover: the corrected chimney plans for 2901 Browns Mill Rd still have not shown up in Gmail, and the KLEONE Reel, the IRIS rice video, and the OLAPLEX resend are still not confirmed. Today you fly to New Orleans on DL 1322 at 9:28 AM ET, landing at 11:12 AM ET. The return flight to Atlanta is tomorrow at 7:15 AM ET. Lowe’s says the PO newnam delivery now arrives today. Your posts stay at 10 AM and 7 PM. 7 things are waiting on you.";
 
 export const WEDNESDAY_NOTE =
   "Good morning, Dr. Shaunell, and happy Wednesday. Yesterday you sent the Semmes plan comment letter to enHance Ga at 12:18 PM ET, 10 paid partnership emails went out from your Gmail around 4:18 PM ET, and the After Yes Bible study PDF, Pressed, Not Crushed, went out before the 7:00 PM study. The OLAPLEX pitch bounced because the pr group at olaplex.com would not accept it, so 9 of those 10 landed. No new Starter Kit orders showed up in Gmail, so the count stays at 4 kits and $108. Carryover: the City of Atlanta wrote Tuesday morning that the zoning and buildings plans for 2901 Browns Mill Rd show 2 different chimney sizes, and asked you to upload the most recent plans with the revision application. No revised chimney plans from Washington Design Group showed up in Gmail after they were expected by noon Tuesday. The KLEONE Reel and the IRIS rice video are still not confirmed delivered. Today you teach Koil Beauty Institute from 10:00 AM to 1:00 PM, Elevate Her from 6:00 PM to 7:00 PM, and the Koil night class from 7:00 PM to 9:00 PM, plus your 10 AM and 7 PM posts. 6 things are waiting on you.";
@@ -33,6 +37,13 @@ export function defaultSchedule(date = new Date()): ScheduleItem[] {
       item("9:30 AM", "9:30", "Church", "Sunday worship · Atlanta time", "Faith"),
       item("10:00 AM", "10:00", "Morning Instagram post", "Schedule before church", "Content"),
       item("7:00 PM", "19:00", "Evening Instagram post", "Sunday evening post", "Content"),
+    ];
+  }
+
+  if (key === THURSDAY_BRIEFING_KEY) {
+    return [
+      item("9:28 AM", "9:28", "Flight to New Orleans (DL 1322)", "Atlanta ATL · until 11:12 AM ET · morning post + Story at 10:00 AM", "Travel"),
+      item("7:00 PM", "19:00", "Evening post + Story", "New Year’s Eve · 7:00 PM ET", "Content"),
     ];
   }
 
@@ -123,6 +134,7 @@ export function defaultNote(date = new Date()): string {
   if (key === MONDAY_BRIEFING_KEY) return MONDAY_NOTE;
   if (key === TUESDAY_BRIEFING_KEY) return TUESDAY_NOTE;
   if (key === WEDNESDAY_BRIEFING_KEY) return WEDNESDAY_NOTE;
+  if (key === THURSDAY_BRIEFING_KEY) return THURSDAY_NOTE;
   if (christmas) {
     return "Merry Christmas, Dr. Shaunell. Atlanta can stay quiet today. Your Besties are holding the house: After Yes is covered, Koil is set for Monday, and only a few things wait on your yes. Rest, pray, and lead from peace.";
   }
@@ -471,14 +483,17 @@ export function seedState(date = new Date()): BestieState {
     teamItems: [],
     updatedAt: new Date().toISOString(),
   };
-  return applyWednesdayBriefing(
-    applyTuesdayBriefing(
-      applyMondayBriefing(
-        applySundayBriefing(
-          withSeedLists({
-            ...draft,
-            teamItems: defaultTeamItems(draft.team),
-          }),
+  return applyThursdayBriefing(
+    applyWednesdayBriefing(
+      applyTuesdayBriefing(
+        applyMondayBriefing(
+          applySundayBriefing(
+            withSeedLists({
+              ...draft,
+              teamItems: defaultTeamItems(draft.team),
+            }),
+            date,
+          ),
           date,
         ),
         date,
@@ -724,6 +739,9 @@ const BRIEFING_PRIORITY_TITLES = new Set([
   "Pick up your concierge envelopes",
   "Upload the corrected chimney plans",
   "Resend the OLAPLEX pitch",
+  "Confirm East Point got the 2180 Newnan receipt",
+  "Pay the East Point permit invoice if it is still unpaid",
+  "Watch the Lowe’s Newnan delivery",
 ]);
 
 const BRIEFING_SCHEDULE_TITLES = new Set([
@@ -759,6 +777,7 @@ const BRIEFING_SCHEDULE_TITLES = new Set([
   "Revised chimney plans expected",
   "Saint x Savage Bible Study",
   "Teach Elevate Her",
+  "Flight to New Orleans (DL 1322)",
 ]);
 
 export function tuesdayPriorities() {
@@ -1022,6 +1041,134 @@ export function applyWednesdayBriefing(state: BestieState, date = new Date()): B
     schedule: [...defaultSchedule(date), ...keptSchedule.filter((item) => !defaultSchedule(date).some((next) => next.title === item.title))],
     priorities: [...briefing, ...keptPriorities.filter((item) => !briefing.some((next) => next.title === item.title))],
     handled: wednesdayWins(),
+    team: keepLeadBestie(state.team),
+  };
+}
+
+export function thursdayPriorities() {
+  return [
+    {
+      id: nid("pri"),
+      title: "Confirm East Point got the 2180 Newnan receipt",
+      detail: "Brianna Roy asked Wednesday at 12:12 PM ET for a screenshot with your name visible · your 1:10 PM ET reply to her was blocked · the receipt went to permits@ at 1:12 PM ET",
+      due: "Today",
+      done: false,
+      priority: "high" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Pay the East Point permit invoice if it is still unpaid",
+      detail: "Res HVAC/Mechanical, PM26-0269, invoice 00109725, $107 · no payment confirmation in Gmail",
+      due: "Today",
+      done: false,
+      priority: "high" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Watch the Lowe’s Newnan delivery",
+      detail: "PO newnam was moved to Thursday, December 31, at 2180 Newnan St",
+      due: "Today",
+      done: false,
+      priority: "high" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Upload the corrected chimney plans",
+      detail: "City of Atlanta, BB-202604578, 2901 Browns Mill Rd SE · zoning and buildings plans show 2 different chimney sizes · no revised plans from Washington Design Group in Gmail",
+      due: "Carryover",
+      done: false,
+      priority: "high" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Deliver the KLEONE Reel",
+      detail: "Promised on Insense by 5:00 PM ET Monday; delivery is still not confirmed",
+      due: "Carryover",
+      done: false,
+      priority: "high" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Finish the IRIS rice video",
+      detail: "IRIS USA wrote Monday that they look forward to seeing it; delivery is still not confirmed",
+      due: "Carryover",
+      done: false,
+      priority: "normal" as const,
+    },
+    {
+      id: nid("pri"),
+      title: "Resend the OLAPLEX pitch",
+      detail: "Tuesday’s email bounced: the pr group at olaplex.com would not accept it · no resend is in Gmail",
+      due: "Carryover",
+      done: false,
+      priority: "normal" as const,
+    },
+  ];
+}
+
+export function thursdayWins() {
+  return [
+    {
+      id: nid("han"),
+      initial: "B",
+      title: "10 paid partnership emails sent",
+      detail: "From your Gmail Wednesday around 8:56 AM ET, to Live Tinted, Kitsch, Tenoverten, Bask Suncare, Pique, Quince, Our Place, BURGA, Qapital, and Mosh. BURGA and Quince sent automatic replies",
+      status: "done" as const,
+    },
+    {
+      id: nid("han"),
+      initial: "E",
+      title: "2180 Newnan receipt sent to East Point permits",
+      detail: "Wednesday at 1:12 PM ET, to permits@. The 1:10 PM ET reply to Brianna Roy was blocked",
+      status: "done" as const,
+    },
+    {
+      id: nid("han"),
+      initial: "S",
+      title: "All-In Bestie HQ Bundle sold overnight",
+      detail: "Tawanda Shumpert, $87, Thursday at 2:23 AM ET. Stan Store orders are now 5 and $195",
+      status: "done" as const,
+    },
+  ];
+}
+
+export function applyThursdayBriefing(state: BestieState, date = new Date()): BestieState {
+  if (atlantaDateKey(date) !== THURSDAY_BRIEFING_KEY) return state;
+  if (state.briefingKey === THURSDAY_BRIEFING_KEY) {
+    const team = keepLeadBestie(state.team);
+    return team === state.team ? state : { ...state, team };
+  }
+  const previous = new Map(state.priorities.map((item) => [item.title, item]));
+  const briefing = thursdayPriorities().map((item) => {
+    const existing = previous.get(item.title);
+    return existing ? { ...item, id: existing.id, done: existing.done } : item;
+  });
+  const keptPriorities = state.priorities.filter(
+    (item) => item.detail === "Added by you" || !BRIEFING_PRIORITY_TITLES.has(item.title),
+  );
+  const keptSchedule = state.schedule.filter(
+    (item) => item.detail === "Added by you" || !BRIEFING_SCHEDULE_TITLES.has(item.title),
+  );
+  return {
+    ...state,
+    briefingKey: THURSDAY_BRIEFING_KEY,
+    note: THURSDAY_NOTE,
+    noteStats: { handled: "5", givenBack: "$195" },
+    kitSales: {
+      amount: "$195",
+      count: "5",
+      buyers: "Jacqueline G Bland, Mesha Pemberton, Shannon Norman, Ashley Nicole, Tawanda Shumpert",
+    },
+    carryover: [
+      "The corrected chimney plans for 2901 Browns Mill Rd still have not shown up in Gmail.",
+      "The KLEONE Reel, the IRIS rice video, and the OLAPLEX resend are still not confirmed.",
+      "Lowe’s says the PO newnam delivery now arrives today.",
+    ],
+    waitingCount: 7,
+    scheduleDate: THURSDAY_BRIEFING_KEY,
+    schedule: [...defaultSchedule(date), ...keptSchedule.filter((item) => !defaultSchedule(date).some((next) => next.title === item.title))],
+    priorities: [...briefing, ...keptPriorities.filter((item) => !briefing.some((next) => next.title === item.title))],
+    handled: thursdayWins(),
     team: keepLeadBestie(state.team),
   };
 }
