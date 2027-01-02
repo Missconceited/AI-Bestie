@@ -104,7 +104,7 @@ export type HandledItem = {
   initial: string;
   title: string;
   detail: string;
-  status: "done" | "working";
+  status: "done" | "working" | "calendar" | "checked";
 };
 
 export type BestieState = {
