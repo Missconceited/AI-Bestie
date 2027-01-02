@@ -1,10 +1,30 @@
 export type ViewId = "today" | "lior" | "content" | "businesses" | "team";
 
+export type TaskPriority = "high" | "normal" | "low";
+
 export type Priority = {
   id: string;
   title: string;
   detail: string;
   due: string;
+  done: boolean;
+  priority?: TaskPriority;
+};
+
+export type BusinessTask = {
+  id: string;
+  businessId: string;
+  title: string;
+  due: string;
+  priority: TaskPriority;
+  done: boolean;
+  createdAt: string;
+};
+
+export type TeamItem = {
+  id: string;
+  memberId: string;
+  text: string;
   done: boolean;
 };
 
@@ -84,12 +104,16 @@ export type HandledItem = {
   initial: string;
   title: string;
   detail: string;
-  status: "done" | "working";
+  status: "done" | "working" | "calendar" | "checked";
 };
 
 export type BestieState = {
   note: string;
   noteStats: { handled: string; givenBack: string };
+  briefingKey?: string;
+  kitSales?: { amount: string; count: string; buyers: string };
+  carryover?: string[];
+  waitingCount?: number;
   scheduleDate: string;
   schedule: ScheduleItem[];
   priorities: Priority[];
@@ -99,9 +123,13 @@ export type BestieState = {
   hooks: Hook[];
   film: FilmItem[];
   businesses: Business[];
+  businessTasks: BusinessTask[];
   team: TeamMember[];
+  teamItems: TeamItem[];
   updatedAt: string;
 };
+
+export const TASK_PRIORITIES: TaskPriority[] = ["high", "normal", "low"];
 
 export const ASSIGNEES = [
   "Lior",
